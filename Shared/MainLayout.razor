@@ -1,0 +1,202 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject SkillTreeService Service
+@inject NavigationManager Nav
+
+@if (Service.IsLoggedIn)
+{
+    <div class="app">
+
+        @* ===================== dark sidebar ===================== *@
+        <aside class="side">
+            <a class="side-brand" href="/map"><span class="side-logo">S</span> SkillTree</a>
+
+            <nav class="side-nav">
+                <NavLink class="side-link" href="/map" Match="NavLinkMatch.All">Learning Path</NavLink>
+
+                @if (Service.IsStudent)
+                {
+                    <NavLink class="side-link" href="/concepts">All Concepts</NavLink>
+                    <NavLink class="side-link" href="/achievements">Achievements</NavLink>
+                    <NavLink class="side-link" href="/leaderboard">Leaderboard</NavLink>
+                }
+                @if (Service.Can("Reports.ViewOwn") || Service.Can("Reports.ViewAll"))
+                {
+                    <NavLink class="side-link" href="/teacher/dashboard">Dashboard</NavLink>
+                    <NavLink class="side-link" href="/teacher/reading">Reading status</NavLink>
+                }
+                @if (Service.Can("Topics.Manage"))
+                {
+                    <NavLink class="side-link" href="/manage">Manage topics</NavLink>
+                }
+                @if (Service.Real.Role == "Super Admin")
+                {
+                    <NavLink class="side-link" href="/admin/users">Users and roles</NavLink>
+                }
+                <NavLink class="side-link" href="/classes">Online classes</NavLink>
+            </nav>
+
+            <div class="side-space"></div>
+
+            @if (Service.IsStudent)
+            {
+                <div class="side-progress">
+                    <small>Your progress</small>
+                    <strong>@overall%</strong>
+                    <span class="lvl">Level @stats.Level</span>
+                    <div class="side-bar"><div style="width:@(overall)%"></div></div>
+                </div>
+            }
+
+            @* View as: a teacher or the Super Admin can look at the app like another user *@
+            @if (viewable.Count > 0)
+            {
+                <div class="viewas">
+                    <strong>View as</strong>
+                    <p>@(Service.Real.Role == "Teacher" ? "See the app like one of your students (look only)." : "See the app like a teacher or a student.")</p>
+                    <select value="@Service.Current.Id" @onchange="ViewAsChanged">
+                        <option value="@Service.Real.Id">Myself</option>
+                        @if (viewable.Any(u => u.Role == "Teacher"))
+                        {
+                            <optgroup label="Teachers">
+                                @foreach (var u in viewable.Where(u => u.Role == "Teacher")) { <option value="@u.Id">@u.Name</option> }
+                            </optgroup>
+                        }
+                        <optgroup label="Students">
+                            @foreach (var u in viewable.Where(u => u.Role == "Student")) { <option value="@u.Id">@u.Name</option> }
+                        </optgroup>
+                    </select>
+                </div>
+            }
+
+            <div class="side-user">
+                <span class="avatar">@Service.Real.Initials</span>
+                <div class="who">
+                    <strong>@Service.Real.Name</strong>
+                    <small>@Service.Real.Role</small>
+                </div>
+            </div>
+            <form method="post" action="/logout"><button type="submit" class="side-logout">Log out</button></form>
+        </aside>
+
+        @* ===================== content ===================== *@
+        <div class="content">
+
+            <header class="top">
+                <div>
+                    <h1>@path.Name</h1>
+                    <p>@path.Description</p>
+                </div>
+
+                <div class="chips">
+                    <span class="chip green">Role: @Service.Current.Role</span>
+                    @if (Service.IsStudent)
+                    {
+                        <span class="chip amber">@stats.Streak day streak</span>
+                        <span class="chip blue">@stats.Xp.ToString("N0") XP</span>
+                    }
+                </div>
+            </header>
+
+            @if (Service.IsViewing)
+            {
+                <div class="banner">
+                    <span>
+                        @if (Service.IsPreview)
+                        {
+                            <text>You are viewing as the student <b>@Service.Current.Name</b>. This is a preview: you can look, but nothing can be changed.</text>
+                        }
+                        else
+                        {
+                            <text>You are viewing as the teacher <b>@Service.Current.Name</b>. This is saved in the impersonation log and ends after 30 minutes.</text>
+                        }
+                    </span>
+                    <button type="button" @onclick="StopViewing">Back to my own view</button>
+                </div>
+            }
+
+            <main class="@(IsMapPage ? "page-map" : "page")">
+                @Body
+            </main>
+        </div>
+    </div>
+}
+
+@code {
+    private List<User> viewable = new();
+    private LearningPath path = new();
+    private StudentStats stats = new();
+    private int overall;
+
+    // the map page uses the whole width, the other pages have space around them
+    private bool IsMapPage
+    {
+        get
+        {
+            string p = Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0].Trim('/');
+            return p == "" || p == "map";
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Service.Changed += OnChanged;
+        Nav.LocationChanged += OnLocationChanged;
+
+        await Service.StartAsync();
+        if (!Service.IsLoggedIn)
+        {
+            Nav.NavigateTo("/login", forceLoad: true);        // the cookie is old (for example a new database): log in again
+            return;
+        }
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        path = await Service.GetPathAsync();
+        viewable = await Service.GetViewableUsersAsync();
+        if (Service.IsStudent)
+        {
+            stats = await Service.GetStatsAsync(Service.Current.Id);
+            overall = await Service.GetOverallPercentAsync(Service.Current.Id);
+        }
+    }
+
+    private async Task ViewAsChanged(ChangeEventArgs e)
+    {
+        if (!int.TryParse(e.Value?.ToString(), out int id)) return;
+
+        if (id == Service.Real.Id)
+        {
+            await Service.StopViewingAsync();
+        }
+        else
+        {
+            await Service.ViewAsAsync(id);
+        }
+        Nav.NavigateTo(Service.IsStudent ? "/map" : "/teacher/dashboard");
+    }
+
+    private async Task StopViewing()
+    {
+        await Service.StopViewingAsync();
+        Nav.NavigateTo(Service.IsStudent ? "/map" : Service.IsSuperAdmin ? "/admin/users" : "/teacher/dashboard");
+    }
+
+    // the numbers in the sidebar and the top bar change after a quiz, so they are loaded again on every page change
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) => OnChanged();
+
+    private void OnChanged() => InvokeAsync(async () =>
+    {
+        if (!Service.IsLoggedIn) return;
+        await LoadAsync();
+        StateHasChanged();
+    });
+
+    public void Dispose()
+    {
+        Service.Changed -= OnChanged;
+        Nav.LocationChanged -= OnLocationChanged;
+    }
+}

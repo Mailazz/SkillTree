@@ -1,0 +1,42 @@
+@page "/achievements"
+@implements IDisposable
+@inject SkillTreeService Service
+
+<h2>Achievements</h2>
+<p style="color:var(--muted)">Your XP, level and streak.</p>
+
+@if (!Service.IsStudent)
+{
+    <div class="card2"><p class="not-allowed">Achievements are for students.</p></div>
+}
+else
+{
+    <div class="stats">
+        <div class="stat"><small>XP</small><strong>@stats.Xp</strong></div>
+        <div class="stat"><small>Level</small><strong>@stats.Level</strong></div>
+        <div class="stat"><small>Day streak</small><strong>@stats.Streak days</strong></div>
+        <div class="stat"><small>Topics completed</small><strong>@stats.Completed</strong></div>
+    </div>
+
+    <div class="card2">
+        <div class="card2-title">Progress to level @(stats.Level + 1)</div>
+        <div class="bar"><div style="width:@(stats.Xp % 500 * 100 / 500)%"></div></div>
+        <small style="color:var(--muted)">@(stats.Xp % 500) / 500 XP</small>
+        <div class="hint-box">XP: 200 for each completed topic, 20 for each correct answer of a passed quiz, 10 for each page read.</div>
+    </div>
+}
+
+@code {
+    StudentStats stats = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        Service.Changed += OnUserChanged;
+        await Service.StartAsync();
+        stats = await Service.GetStatsAsync(Service.Current.Id);
+    }
+
+    void OnUserChanged() => InvokeAsync(async () => { stats = await Service.GetStatsAsync(Service.Current.Id); StateHasChanged(); });
+
+    public void Dispose() => Service.Changed -= OnUserChanged;
+}

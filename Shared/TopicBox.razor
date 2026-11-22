@@ -1,0 +1,44 @@
+@* One box of the map. A child component: gets data with [Parameter], reports the click with an EventCallback. *@
+<button type="button"
+        class="node @State @(Selected ? "selected" : "")"
+        style="left:@(Left)px; top:@(Top)px;"
+        @onclick="Clicked">
+    <span class="tile">
+        @if (State == "locked")
+        {
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="5" y="11" width="14" height="9" rx="2"></rect>
+                <path d="M8 11V8a4 4 0 0 1 8 0v3"></path>
+            </svg>
+        }
+        else
+        {
+            @Icon
+        }
+    </span>
+    <span class="node-title">@Topic.Title</span>
+    <span class="node-sub">@Topic.Subtitle</span>
+    @if (Label != "")
+    {
+        <span class="node-state">@Label</span>
+    }
+</button>
+
+@code {
+    [Parameter] public Topic Topic { get; set; } = new();
+    [Parameter] public string State { get; set; } = "locked";   // completed, inprogress, nextup, locked, preview
+    [Parameter] public int Left { get; set; }
+    [Parameter] public int Top { get; set; }
+    [Parameter] public bool Selected { get; set; }
+    [Parameter] public EventCallback<int> OnSelect { get; set; }
+
+    private Task Clicked() => OnSelect.InvokeAsync(Topic.Id);
+
+    // finished topics show a tick, the others show the number of the topic
+    private string Icon => State == "completed" ? "✓" : Topic.Id.ToString();
+
+    private string Label => State == "completed" ? "Completed"
+                          : State == "inprogress" ? "In progress"
+                          : State == "nextup" ? "Next up"
+                          : State == "locked" ? "Locked" : "";
+}

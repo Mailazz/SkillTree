@@ -1,0 +1,93 @@
+@page "/teacher/dashboard"
+@implements IDisposable
+@inject SkillTreeService Service
+
+<PageTitle>SkillTree · Teacher Dashboard</PageTitle>
+
+@if (!Service.Can("Reports.ViewOwn") && !Service.Can("Reports.ViewAll"))
+{
+    <div class="card2"><h3>Teachers only</h3><p class="not-allowed">Access denied.</p></div>
+}
+else
+{
+    <h2>Teacher Dashboard</h2>
+    <p style="color:var(--muted)">How the class is doing in @pathName.</p>
+
+    <div class="stats">
+        <div class="stat"><small>Students</small><strong>@students</strong></div>
+        <div class="stat"><small>Average progress</small><strong>@average%</strong></div>
+        <div class="stat"><small>Quizzes passed</small><strong>@passed%</strong></div>
+        <div class="stat"><small>Stuck students</small><strong>@stuck.Count</strong></div>
+    </div>
+
+    <div class="dash-grid">
+        <div class="card2">
+            <div class="card2-title">Completed per topic</div>
+            @foreach (var s in stats)
+            {
+                <div class="bar-row">
+                    <span>@s.Topic.Title</span>
+                    <div class="bar green"><div style="width:@(s.Students == 0 ? 0 : s.Completed * 100 / s.Students)%"></div></div>
+                    <b>@s.Completed</b>
+                </div>
+            }
+        </div>
+
+        <div>
+            <div class="stuck-box">
+                <h3>Stuck students</h3>
+                @foreach (var r in stuck)
+                {
+                    <div class="stuck-row"><div>@r.StudentName<br /><small style="color:var(--muted)">@r.TopicTitle</small></div><span>@r.Reason</span></div>
+                }
+                @if (stuck.Count == 0) { <small>Nobody is stuck.</small> }
+            </div>
+
+            <div class="card2 mt-3">
+                <div class="card2-title">Next online class</div>
+                @if (nextClass == null)
+                {
+                    <small style="color:var(--muted)">No class planned.</small>
+                }
+                else
+                {
+                    <div class="live-next">
+                        <strong>@nextClass.Title</strong><br />
+                        <small>@nextClass.StartTime.ToLocalTime().ToString("ddd d MMM, HH:mm") · @nextClass.Taken / @nextClass.Capacity booked</small>
+                    </div>
+                }
+                <a class="btn-line d-inline-block mt-2" href="/teacher/reading">Reading status</a>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    string pathName = "";
+    int students, average, passed;
+    List<TopicStat> stats = new();
+    List<StuckRow> stuck = new();
+    LiveSession? nextClass;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Service.Changed += OnUserChanged;
+        await Service.StartAsync();
+        await LoadAsync();
+    }
+
+    void OnUserChanged() => InvokeAsync(async () => { await LoadAsync(); StateHasChanged(); });
+
+    async Task LoadAsync()
+    {
+        pathName = (await Service.GetPathAsync()).Name;
+        students = (await Service.GetStudentsAsync()).Count;
+        average = await Service.GetAverageProgressAsync();
+        passed = await Service.GetQuizzesPassedPercentAsync();
+        stats = await Service.GetTopicStatsAsync();
+        stuck = await Service.GetStuckAsync();
+        nextClass = (await Service.GetClassesAsync()).Where(c => c.StartTime > DateTime.UtcNow).OrderBy(c => c.StartTime).FirstOrDefault();
+    }
+
+    public void Dispose() => Service.Changed -= OnUserChanged;
+}

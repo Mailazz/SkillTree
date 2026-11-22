@@ -1,0 +1,55 @@
+@page "/teacher/reading"
+@page "/teacher/reading/{Id:int}"
+@inject SkillTreeService Service
+@inject NavigationManager Nav
+
+@if (!Service.Can("Reports.ViewOwn") && !Service.Can("Reports.ViewAll"))
+{
+    <div class="card2"><h3>Teachers only</h3><p class="not-allowed">Access denied.</p></div>
+}
+else
+{
+    <h2>Reading Status</h2>
+    <p style="color:var(--muted)">Who has read the material and who passed the quiz.</p>
+
+    <div class="mb-3" style="max-width:340px">
+        <select class="form-select" value="@topicId" @onchange="ChangeTopic">
+            @foreach (var t in topics) { <option value="@t.Id" selected="@(t.Id == topicId)">@t.Title</option> }
+        </select>
+    </div>
+
+    <div class="card2">
+        <table class="tbl">
+            <thead><tr><th>Student</th><th>Pages read</th><th>Marked as read</th><th>Quiz</th></tr></thead>
+            <tbody>
+                @foreach (var r in rows)
+                {
+                    <tr>
+                        <td>@r.StudentName</td>
+                        <td>@r.PagesRead / @r.PageCount</td>
+                        <td>@if (r.ReadAt != null) { <span class="read">✓ @r.ReadAt.Value.ToLocalTime().ToString("d MMM")</span> } else { <span class="muted">—</span> }</td>
+                        <td class="@r.QuizClass">@r.QuizText</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    List<Topic> topics = new();
+    List<ReadingRow> rows = new();
+    int topicId;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await Service.StartAsync();
+        topics = await Service.GetTopicsAsync();
+        topicId = Id != 0 ? Id : (topics.FirstOrDefault()?.Id ?? 0);
+        if (topicId != 0) rows = await Service.GetReadingRowsAsync(topicId);
+    }
+
+    void ChangeTopic(ChangeEventArgs e) => Nav.NavigateTo("/teacher/reading/" + e.Value);
+}

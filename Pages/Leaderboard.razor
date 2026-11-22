@@ -1,0 +1,32 @@
+@page "/leaderboard"
+@inject SkillTreeService Service
+
+<h2>Leaderboard</h2>
+<p style="color:var(--muted)">Students ranked by XP.</p>
+
+<div class="card2">
+    <table class="tbl">
+        <thead><tr><th>#</th><th>Student</th><th>Topics completed</th><th>XP</th></tr></thead>
+        <tbody>
+            @for (int i = 0; i < rows.Count; i++)
+            {
+                <tr>
+                    <td>@(i + 1)</td>
+                    <td>@rows[i].Name</td>
+                    <td>@rows[i].Completed</td>
+                    <td><strong>@rows[i].Xp</strong></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    List<LeaderRow> rows = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Service.StartAsync();
+        rows = await Service.GetLeaderboardAsync();
+    }
+}

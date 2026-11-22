@@ -1,0 +1,98 @@
+@page "/quiz/{Id:int}"
+@inject SkillTreeService Service
+@inject NavigationManager Nav
+
+@if (topic == null || !Service.IsStudent)
+{
+    <div class="card2"><h3>Students only</h3><a href="/map">Back to the Learning Path</a></div>
+}
+else if (error != "")
+{
+    <div class="quiz-card">
+        <h3>Quiz not available</h3>
+        <p>@error</p>
+        <a class="btn-brand" href="/topic/@Id">Back to the topic</a>
+    </div>
+}
+else if (result != null)
+{
+    <div class="quiz-card">
+        <div class="result-box">
+            <h3>@(result.Passed ? "You passed!" : "Not passed yet")</h3>
+            <div class="result-score @(result.Passed ? "pass" : "fail")">@result.Score / @result.Total</div>
+            <p>@(result.Passed ? "This topic is now completed." : $"You need at least {SkillTreeService.PassPercent}% to pass. Read the material again and retry.")</p>
+            <a class="btn-brand" href="/map">Back to the Learning Path</a>
+            @if (!result.Passed)
+            {
+                <button type="button" class="btn-line ms-2" @onclick="RetryAsync">Try again</button>
+            }
+        </div>
+    </div>
+}
+else if (questions.Count > 0)
+{
+    Question q = questions[index];
+    <div class="quiz-card">
+        <div class="quiz-top"><strong>@topic.Title – Quiz</strong><span>Question @(index + 1) of @questions.Count</span></div>
+        <div class="bar"><div style="width:@((index + 1) * 100 / questions.Count)%"></div></div>
+
+        <div class="quiz-q">@q.Text</div>
+
+        @for (int i = 0; i < q.Options.Count; i++)
+        {
+            int option = i;
+            <label class="choice @(answers.GetValueOrDefault(q.Id, -1) == option ? "sel" : "")">
+                <input type="radio" name="q@(q.Id)" checked="@(answers.GetValueOrDefault(q.Id, -1) == option)" @onchange="() => answers[q.Id] = option" />
+                <b>@((char)('A' + option))</b> @q.Options[option]
+            </label>
+        }
+
+        <div class="quiz-nav">
+            <button type="button" class="btn-line" disabled="@(index == 0)" @onclick="() => index--">← Previous</button>
+            @if (index < questions.Count - 1)
+            {
+                <button type="button" class="btn-brand" @onclick="() => index++">Next →</button>
+            }
+            else
+            {
+                <button type="button" class="btn-green" style="width:auto" @onclick="SubmitAsync">Submit quiz</button>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    Topic? topic;
+    List<Question> questions = new();
+    Dictionary<int, int> answers = new();
+    QuizResult? result;
+    string error = "";
+    int index = 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Service.StartAsync();
+        topic = (await Service.GetTopicsAsync()).FirstOrDefault(t => t.Id == Id);
+        if (topic != null && Service.IsStudent) await LoadAsync();
+    }
+
+    async Task LoadAsync()
+    {
+        error = await Service.CheckQuizAllowedAsync(Service.Current.Id, Id);
+        if (error != "") return;
+        questions = await Service.GetQuizAsync(Service.Current.Id, Id);
+        answers.Clear();
+        result = null;
+        index = 0;
+    }
+
+    async Task SubmitAsync()
+    {
+        result = await Service.SubmitQuizAsync(Service.Current.Id, Id, answers);
+        if (result.Error != "") { error = result.Error; result = null; }
+    }
+
+    async Task RetryAsync() => await LoadAsync();
+}

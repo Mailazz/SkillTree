@@ -1,0 +1,154 @@
+@page "/manage"
+@page "/manage/{Id:int}"
+@inject SkillTreeService Service
+@inject NavigationManager Nav
+
+<PageTitle>SkillTree · Manage Topics</PageTitle>
+
+@if (!Service.Can("Topics.Manage"))
+{
+    <div class="card2">
+        <h3>Teachers only</h3>
+        <p class="not-allowed">Access denied. Switch to a teacher in the sidebar.</p>
+    </div>
+}
+else
+{
+    <h2>Manage Topics</h2>
+    <p style="color:var(--muted)">Add a topic once and tick what it needs. The system then unlocks topics by itself.</p>
+
+    @if (message != "")
+    {
+        <div class="alert-soft @(messageOk ? "ok" : "bad")">@message</div>
+    }
+
+    <div class="card2 mb-3">
+        <div class="card2-title">@(Id == 0 ? "Add a new topic" : "Edit topic " + Id)</div>
+
+        <EditForm Model="form" OnValidSubmit="Save">
+            <DataAnnotationsValidator />
+            <ValidationSummary />
+
+            <div class="row g-3">
+                <div class="col-md-5">
+                    <label class="form-label">Title</label>
+                    <InputText class="form-control" @bind-Value="form.Title" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Subtitle</label>
+                    <InputText class="form-control" @bind-Value="form.Subtitle" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Lab week</label>
+                    <InputText class="form-control" @bind-Value="form.WeekLabel" placeholder="Week 4" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Hours</label>
+                    <InputNumber class="form-control" @bind-Value="form.EstimatedHours" />
+                </div>
+                <div class="col-12">
+                    <label class="form-label">Short description</label>
+                    <InputTextArea class="form-control" rows="2" @bind-Value="form.Description" />
+                </div>
+                <div class="col-12">
+                    <label class="form-label">This topic needs these topics first</label>
+                    <div class="checks">
+                        @foreach (var t in topics.Where(x => x.Id != Id))
+                        {
+                            int topicId = t.Id;
+                            <label class="check">
+                                <input type="checkbox" checked="@form.Needs.Contains(topicId)" @onchange="e => Toggle(topicId, e.Value)" />
+                                <span>@t.Title</span>
+                            </label>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <button type="submit" class="btn-brand mt-3">@(Id == 0 ? "Add topic" : "Save changes")</button>
+            @if (Id != 0)
+            {
+                <a class="btn-line mt-3 ms-2 d-inline-block text-decoration-none" href="/manage">Cancel</a>
+            }
+        </EditForm>
+    </div>
+
+    <div class="card2">
+        <div class="card2-title">All topics (@topics.Count)</div>
+        <table class="tbl">
+            <thead><tr><th>#</th><th>Topic</th><th>Week</th><th>Hours</th><th>Needs first</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var t in topics)
+                {
+                    int topicId = t.Id;
+                    <tr>
+                        <td>@t.Id</td>
+                        <td>@t.Title</td>
+                        <td>@t.WeekLabel</td>
+                        <td>@t.EstimatedHours</td>
+                        <td>@NeedsText(t)</td>
+                        <td class="text-end">
+                            <a class="btn-line text-decoration-none" href="/manage/@t.Id">Edit</a>
+                            <button type="button" class="btn-line" @onclick="() => Delete(topicId)">Delete</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    // /manage = add a new topic (Id 0),  /manage/5 = edit topic 5  (route parameter lab)
+    [Parameter] public int Id { get; set; }
+
+    List<Topic> topics = new();
+    TopicForm form = new();
+    string message = "";
+    bool messageOk;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await Service.StartAsync();
+        topics = await Service.GetTopicsAsync();
+        form = Id == 0 ? new TopicForm() : await Service.GetFormAsync(Id);
+        message = "";
+    }
+
+    void Toggle(int topicId, object? value)
+    {
+        bool on = value is bool b && b;
+        if (on && !form.Needs.Contains(topicId)) form.Needs.Add(topicId);
+        if (!on) form.Needs.Remove(topicId);
+    }
+
+    async Task Save()
+    {
+        string error = Id == 0 ? await Service.AddTopicAsync(form) : await Service.UpdateTopicAsync(Id, form);
+        if (error == "")
+        {
+            message = Id == 0 ? "Topic added." : "Changes saved.";
+            messageOk = true;
+            topics = await Service.GetTopicsAsync();
+            if (Id == 0) form = new TopicForm();
+        }
+        else
+        {
+            message = error;      // for example the circular requirement explanation
+            messageOk = false;
+        }
+    }
+
+    async Task Delete(int topicId)
+    {
+        string error = await Service.DeleteTopicAsync(topicId);
+        message = error == "" ? "Topic deleted." : error;
+        messageOk = error == "";
+        topics = await Service.GetTopicsAsync();
+        if (error == "" && topicId == Id) Nav.NavigateTo("/manage");
+    }
+
+    string NeedsText(Topic t) =>
+        t.Needs.Count == 0 ? "Nothing (starting point)"
+                           : string.Join(", ", topics.Where(x => t.Needs.Contains(x.Id)).Select(x => x.Title));
+}

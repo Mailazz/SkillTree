@@ -1,0 +1,127 @@
+@page "/topic/{Id:int}/read"
+@implements IDisposable
+@inject SkillTreeService Service
+@inject NavigationManager Nav
+
+@if (topic == null || !Service.IsStudent)
+{
+    <div class="card2"><h3>Students only</h3><a href="/map">Back to the Learning Path</a></div>
+}
+else
+{
+    <div class="crumb"><a href="/map">Learning Path</a> › <a href="/topic/@Id">@topic.Title</a> › Reading</div>
+
+    <div class="reader-grid">
+        <div class="card2">
+            <div class="reader-head">
+                <strong>@topic.WeekLabel lab handout</strong>
+                <small>Page @(current) of @pages.Count</small>
+            </div>
+
+            @if (message != "") { <div class="alert-soft bad">@message</div> }
+
+            <div class="paper-area">
+                <div class="paper">
+                    <h3>@pages[current - 1].Heading</h3>
+                    <p>@pages[current - 1].Body</p>
+                    @if (current == pages.Count) { <div class="end">— End of document —</div> }
+                </div>
+            </div>
+
+            <div class="reader-nav">
+                <button type="button" class="btn-line" disabled="@(current == 1)" @onclick="Previous">← Previous</button>
+                <button type="button" class="btn-brand" disabled="@(current == pages.Count)" @onclick="NextAsync">Next page →</button>
+            </div>
+        </div>
+
+        <div class="card2">
+            <div class="card2-title">Reading progress</div>
+
+            <div class="step">
+                <div class="step-no @(progress.FurthestPage > 0 ? "done" : "now")">@(progress.FurthestPage > 0 ? "✓" : "1")</div>
+                <div><strong>Open the PDF</strong><small>Start reading</small></div>
+            </div>
+            <div class="step">
+                <div class="step-no @(progress.PdfRead || progress.FurthestPage == pages.Count ? "done" : "now")">@(progress.FurthestPage == pages.Count ? "✓" : "2")</div>
+                <div><strong>Read all pages</strong><small>@progress.FurthestPage of @pages.Count pages reached</small></div>
+            </div>
+            <div class="step">
+                <div class="step-no @(progress.PdfRead ? "done" : "")">@(progress.PdfRead ? "✓" : "3")</div>
+                <div><strong>Mark as read</strong><small>Unlocks the quiz</small></div>
+            </div>
+
+            @if (progress.PdfRead)
+            {
+                <div class="status-box done">Marked as read</div>
+                <button type="button" class="btn-green mt-3" @onclick="GoQuiz">Take the Quiz</button>
+            }
+            else
+            {
+                <div class="status-box">@(progress.FurthestPage == pages.Count ? "Ready to mark as read" : "Keep reading")</div>
+                <button type="button" class="btn-green mt-3" disabled="@(progress.FurthestPage < pages.Count)" @onclick="MarkAsync">Mark as read</button>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    Topic? topic;
+    List<LessonPage> pages = new() { new LessonPage("", "") };
+    Progress progress = new();
+    int current = 1;
+    string message = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Service.Changed += OnUserChanged;
+        await Service.StartAsync();
+    }
+
+    protected override async Task OnParametersSetAsync() => await LoadAsync();
+
+    void GoQuiz() => Nav.NavigateTo("/quiz/" + Id);
+
+    void OnUserChanged() => InvokeAsync(async () => { await LoadAsync(); StateHasChanged(); });
+
+    async Task LoadAsync()
+    {
+        topic = (await Service.GetTopicsAsync()).FirstOrDefault(t => t.Id == Id);
+        if (topic == null || !Service.IsStudent) return;
+
+        message = await Service.OpenTopicAsync(Service.Current.Id, Id);
+        if (message != "") { Nav.NavigateTo($"/topic/{Id}"); return; }
+
+        var list = await Service.GetPagesAsync(Id);
+        if (list.Count == 0) list.Add(new LessonPage("No pages yet", "This material has no pages."));
+        pages = list;
+
+        progress = await Service.GetProgressAsync(Service.Current.Id, Id);
+        if (progress.FurthestPage == 0 && !Service.IsPreview) message = await Service.ReachPageAsync(Service.Current.Id, Id, 1);
+        progress = await Service.GetProgressAsync(Service.Current.Id, Id);
+        current = Math.Clamp(Math.Max(progress.FurthestPage, 1), 1, pages.Count);
+    }
+
+    void Previous() { if (current > 1) current--; message = ""; }
+
+    async Task NextAsync()
+    {
+        if (Service.IsPreview)
+        {
+            if (current < pages.Count) current++;      // a preview only looks, nothing is saved
+            return;
+        }
+        message = await Service.ReachPageAsync(Service.Current.Id, Id, current + 1);
+        if (message == "") current++;
+        progress = await Service.GetProgressAsync(Service.Current.Id, Id);
+    }
+
+    async Task MarkAsync()
+    {
+        message = await Service.MarkReadAsync(Service.Current.Id, Id);
+        progress = await Service.GetProgressAsync(Service.Current.Id, Id);
+    }
+
+    public void Dispose() => Service.Changed -= OnUserChanged;
+}

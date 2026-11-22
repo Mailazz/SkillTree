@@ -1,0 +1,142 @@
+@page "/classes"
+@implements IDisposable
+@inject SkillTreeService Service
+@inject NavigationManager Nav
+
+<PageTitle>SkillTree · Online Classes</PageTitle>
+
+<h2>Online Classes</h2>
+<p style="color:var(--muted)">Join a live class with your teacher. Each class has at most 30 seats.</p>
+
+@if (message != "")
+{
+    <div class="alert-soft @(messageOk ? "ok" : "bad")">@message</div>
+}
+
+@if (Service.Can("Classes.Create"))
+{
+    <div class="card2 mb-3">
+        <div class="card2-title">Create a class</div>
+        <EditForm Model="form" OnValidSubmit="CreateAsync">
+            <div class="row g-2">
+                <div class="col-md-3">
+                    <label class="form-label">Topic</label>
+                    <InputSelect class="form-select" @bind-Value="form.TopicId">
+                        @foreach (var t in topics) { <option value="@t.Id">@t.Title</option> }
+                    </InputSelect>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Title</label>
+                    <InputText class="form-control" @bind-Value="form.Title" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Start</label>
+                    <InputDate Type="InputDateType.DateTimeLocal" class="form-control" @bind-Value="form.Start" />
+                </div>
+                <div class="col-md-1">
+                    <label class="form-label">Seats</label>
+                    <InputNumber class="form-control" @bind-Value="form.Capacity" />
+                </div>
+                <div class="col-md-2 d-flex align-items-end">
+                    <button type="submit" class="btn-brand w-100">Create</button>
+                </div>
+            </div>
+        </EditForm>
+    </div>
+}
+
+<div class="class-grid">
+    @foreach (var c in classes)
+    {
+        int id = c.Id;
+        <div class="class-card">
+            <span class="pill brand">@c.TopicTitle</span>
+            <h3>@c.Title</h3>
+            <div class="small">Teacher: @c.TeacherName</div>
+            <div class="small">@c.StartTime.ToLocalTime().ToString("ddd d MMM, HH:mm")</div>
+            <div class="seats">
+                <span>Seats</span>
+                <b class="@(c.IsFull ? "full" : "")">@c.Taken / @c.Capacity</b>
+            </div>
+            <div class="bar @(c.IsFull ? "" : "green")"><div style="width:@(c.Taken * 100 / c.Capacity)%"></div></div>
+            <div class="grow"></div>
+
+            @if (Service.IsStudent)
+            {
+                @if (c.MyStatus != "")
+                {
+                    @if (Service.CanJoin(c))
+                    {
+                        <button type="button" class="btn-green" @onclick="() => Join(id)">Join class</button>
+                    }
+                    else
+                    {
+                        <button type="button" class="btn-booked" disabled>✓ Booked</button>
+                    }
+                    <button type="button" class="cancel-link" @onclick="() => CancelAsync(id)">Cancel booking</button>
+                }
+                else if (c.IsFull)
+                {
+                    <button type="button" class="btn-full" disabled>Class full</button>
+                }
+                else
+                {
+                    <button type="button" class="btn-brand w-100" @onclick="() => BookAsync(id)">Book a seat</button>
+                }
+            }
+            else if (Service.IsTeacher && c.TeacherId == Service.Current.Id)
+            {
+                <button type="button" class="btn-green" @onclick="() => Join(id)">Start class (video)</button>
+            }
+            else
+            {
+                <div class="not-allowed">Only students can book seats.</div>
+            }
+        </div>
+    }
+    @if (classes.Count == 0)
+    {
+        <div class="card2">No classes yet.</div>
+    }
+</div>
+
+@code {
+    List<LiveSession> classes = new();
+    List<Topic> topics = new();
+    ClassForm form = new();
+    string message = "";
+    bool messageOk;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Service.Changed += OnUserChanged;
+        await Service.StartAsync();
+        topics = await Service.GetTopicsAsync();
+        if (topics.Count > 0) form.TopicId = topics[0].Id;
+        await LoadAsync();
+    }
+
+    void OnUserChanged() => InvokeAsync(async () => { await LoadAsync(); StateHasChanged(); });
+
+    async Task LoadAsync() =>
+        classes = (await Service.GetClassesAsync()).Where(c => c.StartTime > DateTime.UtcNow.AddHours(-2)).OrderBy(c => c.StartTime).ToList();
+
+    async Task Report(string error, string ok)
+    {
+        message = error == "" ? ok : error;
+        messageOk = error == "";
+        await LoadAsync();
+    }
+
+    async Task BookAsync(int id) => await Report(await Service.BookSeatAsync(id), "Seat booked.");
+    async Task CancelAsync(int id) => await Report(await Service.CancelBookingAsync(id), "Booking cancelled.");
+    async Task CreateAsync()
+    {
+        await Report(await Service.CreateClassAsync(form), "Class created.");
+        if (messageOk) form = new ClassForm { TopicId = topics[0].Id };
+    }
+
+    void Join(int id) => Nav.NavigateTo("/classes/room/" + id);
+
+    public void Dispose() => Service.Changed -= OnUserChanged;
+}

@@ -1,0 +1,44 @@
+@page "/classes/room/{Id:int}"
+@inject SkillTreeService Service
+
+<PageTitle>SkillTree · Class room</PageTitle>
+
+<h2 class="page-title">@(session?.Title ?? "Class room")</h2>
+
+@if (url == "")
+{
+    <div class="alert-soft bad">
+        You cannot enter this class now. A student needs a booking and can enter 10 minutes before the start.
+        A preview cannot join a class.
+    </div>
+    <a class="btn-line" href="/classes">Back to the classes</a>
+}
+else
+{
+    <p class="page-sub">
+        Allow the camera and the microphone when the browser asks.
+        If the video does not start,
+        <a href="@url" target="_blank" rel="noopener">open the room in a new tab</a>.
+    </p>
+
+    <iframe class="room-frame" src="@RoomSrc" allow="camera; microphone; fullscreen; display-capture; autoplay" title="Class room"></iframe>
+
+    <div class="mt-3"><a class="btn-line" href="/classes">Leave and go back</a></div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    string url = "";
+    LiveSession? session;
+
+    // the name of the person is filled in so the student does not need to type it
+    string RoomSrc => url + "#config.prejoinPageEnabled=false&userInfo.displayName=\"" + Uri.EscapeDataString(Service.Current.Name) + "\"";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Service.StartAsync();
+        session = (await Service.GetClassesAsync()).FirstOrDefault(c => c.Id == Id);
+        url = await Service.JoinClassAsync(Id);
+    }
+}

@@ -1,0 +1,235 @@
+@page "/"
+@page "/map"
+@implements IDisposable
+@inject SkillTreeService Service
+@inject NavigationManager Nav
+
+<PageTitle>SkillTree · Learning Path</PageTitle>
+
+@if (Service.IsStudent && recommended != null)
+{
+    <div class="recommend">
+        <span class="tag">Up next</span>
+        @if (unlocks != null)
+        {
+            <span>Complete <a href="/topic/@recommended.Id">@recommended.Title</a> to unlock @unlocks.Title</span>
+            <button type="button" @onclick="() => ShowLocked(unlocks)">View Prerequisites</button>
+        }
+        else
+        {
+            <span>@(states[recommended.Id] == "inprogress" ? "Continue" : "Start") <a href="/topic/@recommended.Id">@recommended.Title</a></span>
+        }
+    </div>
+}
+
+<div class="map-wrap">
+    <div class="canvas" style="width:@(canvasWidth)px; height:@(canvasHeight)px;">
+
+        <svg class="edges" width="@canvasWidth" height="@canvasHeight" viewBox="0 0 @canvasWidth @canvasHeight">
+            @foreach (var t in topics)
+            {
+                foreach (int needId in t.Needs)
+                {
+                    if (xs.ContainsKey(needId))
+                    {
+                        <path class="@EdgeClass(needId)" d="@EdgePath(needId, t.Id)" />
+                    }
+                }
+            }
+        </svg>
+
+        @foreach (var t in topics)
+        {
+            <TopicBox Topic="t" State="@StateOf(t.Id)" Left="xs[t.Id] - NodeW / 2" Top="ys[t.Id]"
+                      Selected="@(activeTopic?.Id == t.Id)" OnSelect="Select" />
+        }
+    </div>
+
+    @* ---------- "Active concept" card ---------- *@
+    @if (activeTopic != null)
+    {
+        <div class="active-card">
+            <button type="button" class="close" @onclick="CloseActive">×</button>
+            <span class="pill brand">Selected topic</span>
+            <h3>@activeTopic.Title</h3>
+            <p>@activeTopic.Description</p>
+            <div class="meta"><div><small>Estimated time</small><strong>@activeTopic.EstimatedHours Hours</strong></div></div>
+            <div class="meta"><div><small>Needs first</small><strong>@NeedsText(activeTopic)</strong></div></div>
+            @if (Service.IsStudent)
+            {
+                <button type="button" class="btn-brand w-100" @onclick="GoTopic">
+                    @(states[activeTopic.Id] == "completed" ? "Review topic" : "Continue Learning")
+                </button>
+            }
+            else if (Service.Can("Topics.Manage"))
+            {
+                <button type="button" class="btn-brand w-100" @onclick="GoManage">Edit topic</button>
+            }
+        </div>
+    }
+</div>
+
+@* ---------- "Why is this topic locked?" panel ---------- *@
+@if (lockedTopic != null)
+{
+    <div class="overlay" @onclick="CloseLocked">
+        <div class="locked-panel" @onclick:stopPropagation="true">
+            <div class="lp-head">
+                <span class="lp-icon">Locked</span>
+                <div>
+                    <h3>@lockedTopic.Title</h3>
+                    <small>@lockedTopic.Subtitle</small>
+                </div>
+                <span class="pill">Locked</span>
+            </div>
+
+            <div class="lp-why"><i>?</i> Why is this topic locked?</div>
+            <div class="lp-text">To open it you must complete @missing.Count topic@(missing.Count == 1 ? "" : "s") first:</div>
+
+            @foreach (var m in missing)
+            {
+                <div class="lp-row @(m.Percent > 0 ? "started" : "")" style="--p:@(m.Percent)%">
+                    <span class="lp-circle"></span>
+                    <div>
+                        <strong>@m.Topic.Title</strong>
+                        <small>@(m.Percent > 0 ? $"In progress - {m.Percent}% done" : "Not started yet")</small>
+                    </div>
+                    @if (m.Percent > 0)
+                    {
+                        <div class="bar"><div style="width:@(m.Percent)%"></div></div>
+                    }
+                </div>
+            }
+
+            <div class="lp-count">@(lockedTopic.Needs.Count - missing.Count) of @lockedTopic.Needs.Count prerequisites completed</div>
+            <div class="bar" style="margin-bottom:1rem"><div style="width:@(lockedTopic.Needs.Count == 0 ? 0 : (lockedTopic.Needs.Count - missing.Count) * 100 / lockedTopic.Needs.Count)%"></div></div>
+
+            @if (missing.Count > 0)
+            {
+                <button type="button" class="btn-brand w-100" @onclick="GoMissing">Continue with @FirstMissing.Title</button>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    // geometry of the tree
+    const int TileSize = 72, NodeW = 220, LabelH = 112, LevelGap = 260, ColGap = 250, Pad = 50;
+
+    List<Topic> topics = new();
+    Dictionary<int, string> states = new();
+    Dictionary<int, int> xs = new();          // x of the centre of every box
+    Dictionary<int, int> ys = new();          // y of the top of every box
+    int canvasWidth = 800, canvasHeight = 600;
+
+    Topic? recommended;
+    Topic? unlocks;                           // the locked topic that the recommended topic opens
+    Topic? activeTopic;
+    Topic? lockedTopic;
+    List<Missing> missing = new();
+
+    Topic FirstMissing => missing.OrderByDescending(m => m.Percent).First().Topic;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Service.Changed += OnUserChanged;
+        await Service.StartAsync();
+        await LoadAsync();
+    }
+
+    void OnUserChanged() => InvokeAsync(async () =>
+    {
+        await LoadAsync();
+        StateHasChanged();
+    });
+
+    async Task LoadAsync()
+    {
+        topics = await Service.GetTopicsAsync();
+        states = await Service.GetStatesAsync(Service.Current.Id);
+
+        recommended = topics.FirstOrDefault(t => states[t.Id] == "inprogress")
+                   ?? topics.FirstOrDefault(t => states[t.Id] == "nextup");
+        unlocks = recommended == null ? null
+                : topics.FirstOrDefault(t => states[t.Id] == "locked" && t.Needs.Contains(recommended.Id));
+
+        activeTopic = null;
+        lockedTopic = null;
+        PlaceBoxes();
+    }
+
+    // ---------------- tree layout ----------------
+    // Row of a topic = 1 + the highest row of the topics it needs (starting topics are in row 0)
+    int Level(Topic t) =>
+        t.Needs.Count == 0 ? 0 : 1 + t.Needs.Max(id => Level(topics.First(x => x.Id == id)));
+
+    void PlaceBoxes()
+    {
+        xs.Clear();
+        ys.Clear();
+
+        var rows = topics.GroupBy(Level).OrderBy(g => g.Key).ToList();
+        int widest = rows.Max(g => g.Count());
+        canvasWidth = Pad * 2 + widest * ColGap;
+        canvasHeight = Pad * 2 + (rows.Count - 1) * LevelGap + TileSize + LabelH;
+
+        foreach (var row in rows)
+        {
+            // keep the boxes near their parents (average x of the parents), so the lines cross less
+            var ordered = row.OrderBy(t => t.Needs.Count == 0 ? 0 : t.Needs.Average(id => xs[id])).ThenBy(t => t.Id).ToList();
+            int startX = (canvasWidth - ordered.Count * ColGap) / 2 + ColGap / 2;
+
+            for (int i = 0; i < ordered.Count; i++)
+            {
+                xs[ordered[i].Id] = startX + i * ColGap;
+                ys[ordered[i].Id] = Pad + row.Key * LevelGap;
+            }
+        }
+    }
+
+    string StateOf(int id) => Service.IsStudent ? states[id] : "preview";
+
+    // line: down from the parent, along, down into the child
+    string EdgePath(int fromId, int toId)
+    {
+        int x1 = xs[fromId], y1 = ys[fromId] + TileSize + LabelH;
+        int x2 = xs[toId], y2 = ys[toId];
+        int mid = y1 + (y2 - y1) / 2;
+        return $"M {x1} {y1} V {mid} H {x2} V {y2}";
+    }
+
+    string EdgeClass(int fromId) => Service.IsStudent && states[fromId] == "completed" ? "edge on" : "edge";
+
+    string NeedsText(Topic t) =>
+        t.Needs.Count == 0 ? "None (starting point)" : string.Join(", ", topics.Where(x => t.Needs.Contains(x.Id)).Select(x => x.Title));
+
+    // ---------------- clicks ----------------
+    async Task Select(int id)
+    {
+        Topic topic = topics.First(t => t.Id == id);
+
+        if (Service.IsStudent && states[id] == "locked")
+        {
+            await ShowLocked(topic);        // explain WHY it is locked, not only "locked"
+        }
+        else
+        {
+            activeTopic = topic;
+        }
+    }
+
+    async Task ShowLocked(Topic topic)
+    {
+        lockedTopic = topic;
+        missing = await Service.GetMissingAsync(Service.Current.Id, topic);
+    }
+
+    void GoTopic() => Nav.NavigateTo("/topic/" + activeTopic!.Id);
+    void GoManage() => Nav.NavigateTo("/manage/" + activeTopic!.Id);
+    void GoMissing() => Nav.NavigateTo("/topic/" + FirstMissing.Id);
+
+    void CloseActive() => activeTopic = null;
+    void CloseLocked() => lockedTopic = null;
+
+    public void Dispose() => Service.Changed -= OnUserChanged;
+}

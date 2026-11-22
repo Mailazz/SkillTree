@@ -1,0 +1,105 @@
+@page "/admin/users"
+@implements IDisposable
+@inject SkillTreeService Service
+@inject NavigationManager Nav
+
+<PageTitle>SkillTree · Users and roles</PageTitle>
+
+@if (Service.Real.Role != "Super Admin")
+{
+    <h2 class="page-title">Users and roles</h2>
+    <div class="alert-soft bad">Access denied. Only the Super Admin can open this page.</div>
+}
+else
+{
+    <h2 class="page-title">Users and roles</h2>
+    <p class="page-sub">The Super Admin adds teachers here. Students create their own account on the register page.</p>
+
+    @if (message != "") { <div class="alert-soft @(messageOk ? "ok" : "bad")">@message</div> }
+
+    <div class="card2 mb-4">
+        <div class="card2-title">Add a teacher</div>
+        <div class="row g-3">
+            <div class="col-md-4">
+                <label class="form-label">Full name</label>
+                <input class="form-control" @bind="name" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">Email</label>
+                <input class="form-control" @bind="email" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">Password</label>
+                <input class="form-control" type="text" @bind="password" />
+            </div>
+            <div class="col-md-2 d-flex align-items-end">
+                <button type="button" class="btn-brand w-100" @onclick="AddAsync">Add teacher</button>
+            </div>
+        </div>
+        <div class="form-hint">The teacher logs in with this email and password (choose the Teacher tab on the login page).</div>
+    </div>
+
+    <div class="card2">
+        <div class="card2-title">All users (@users.Count)</div>
+        <table class="tbl">
+            <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>View as this user</th></tr></thead>
+            <tbody>
+                @foreach (var u in users)
+                {
+                    int id = u.Id;
+                    <tr>
+                        <td>@u.Name</td>
+                        <td>@u.Email</td>
+                        <td><span class="role-pill @(u.Role == "Super Admin" ? "Super" : u.Role)">@u.Role</span></td>
+                        <td>
+                            @if (u.Role == "Teacher")
+                            {
+                                <button type="button" class="btn-imp" @onclick="() => ViewAsAsync(id)">View as teacher</button>
+                            }
+                            else if (u.Role == "Student")
+                            {
+                                <button type="button" class="btn-imp" @onclick="() => ViewAsAsync(id)">View as student</button>
+                            }
+                            else
+                            {
+                                <span class="not-allowed">Not allowed</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    List<User> users = new();
+    string name = "", email = "", password = "123456", message = "";
+    bool messageOk;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Service.Changed += OnUserChanged;
+        await Service.StartAsync();
+        users = await Service.GetUsersAsync();
+    }
+
+    void OnUserChanged() => InvokeAsync(StateHasChanged);
+
+    async Task AddAsync()
+    {
+        string error = await Service.AddUserAsync(name, email, "Teacher", password);
+        message = error == "" ? name + " was added." : error;
+        messageOk = error == "";
+        if (messageOk) { name = ""; email = ""; users = await Service.GetUsersAsync(); }
+    }
+
+    async Task ViewAsAsync(int userId)
+    {
+        string error = await Service.ViewAsAsync(userId);
+        if (error != "") { message = error; messageOk = false; return; }
+        Nav.NavigateTo(Service.IsStudent ? "/map" : "/teacher/dashboard");
+    }
+
+    public void Dispose() => Service.Changed -= OnUserChanged;
+}

@@ -1,0 +1,13 @@
+<Router AppAssembly="@typeof(App).Assembly">
+    <Found Context="routeData">
+        <RouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)" />
+    </Found>
+    <NotFound>
+        <LayoutView Layout="@typeof(MainLayout)">
+            <div class="st-container">
+                <h1>Page not found</h1>
+                <a class="btn btn-primary" href="/map">Back to the course map</a>
+            </div>
+        </LayoutView>
+    </NotFound>
+</Router>

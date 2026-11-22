@@ -1,0 +1,118 @@
+@page "/login"
+@namespace SkillTree.Pages
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Authentication
+@using Microsoft.AspNetCore.Mvc
+@using SkillTree.Models
+@using SkillTree.Services
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+@inject Database Db
+@{
+    Layout = null;
+}
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SkillTree · Log in</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+    <link href="~/css/site.css" rel="stylesheet" />
+</head>
+<body class="auth-body">
+    <div class="auth-wrap">
+        <div class="auth-intro">
+            <svg class="auth-logo" viewBox="0 0 64 64" width="84" height="84" aria-hidden="true">
+                <rect width="64" height="64" rx="14" fill="#e9b44c"></rect>
+                <g stroke="#1d2b36" stroke-width="3.5" stroke-linecap="round" fill="none">
+                    <path d="M32 50V32"></path>
+                    <path d="M32 40L20 30"></path>
+                    <path d="M32 34L44 24"></path>
+                </g>
+                <g fill="#1d2b36">
+                    <circle cx="32" cy="16" r="6"></circle>
+                    <circle cx="18" cy="27" r="5"></circle>
+                    <circle cx="46" cy="21" r="5"></circle>
+                    <rect x="24" y="50" width="16" height="5" rx="2.5"></rect>
+                </g>
+            </svg>
+            <div class="auth-name">SkillTree</div>
+            <div class="auth-course">Visual Programming (CS-382L)</div>
+        </div>
+
+        <div class="auth-box">
+            <h2>Log in</h2>
+
+            @* choose who you are: the page opens again with that role selected *@
+            <div class="role-tabs">
+                <a href="/login?role=Student" class="@(Role == "Student" ? "on" : "")">Student</a>
+                <a href="/login?role=Teacher" class="@(Role == "Teacher" ? "on" : "")">Teacher</a>
+                <a href="/login?role=Super Admin" class="@(Role == "Super Admin" ? "on" : "")">Super Admin</a>
+            </div>
+
+            @if (Error != "")
+            {
+                <div class="alert-soft bad">@Error</div>
+            }
+
+            <form method="post">
+                <input type="hidden" name="Role" value="@Role" />
+
+                <label class="form-label" for="Email">Email</label>
+                <input class="form-control mb-3" id="Email" name="Email" type="email" value="@Email" required />
+
+                <label class="form-label" for="Password">Password</label>
+                <input class="form-control mb-3" id="Password" name="Password" type="password" required />
+
+                <button type="submit" class="btn-brand w-100">Log in as @Role</button>
+            </form>
+
+            @if (Role == "Student")
+            {
+                <p class="auth-line">New student? <a href="/register">Create an account</a></p>
+            }
+            else
+            {
+                <p class="auth-line form-hint">@(Role == "Teacher" ? "Teacher accounts are added by the Super Admin." : "Only the system admin can log in here.")</p>
+            }
+        </div>
+    </div>
+</body>
+</html>
+
+@functions {
+    [BindProperty(SupportsGet = true)] public string Email { get; set; } = "";
+    [BindProperty] public string Password { get; set; } = "";
+    [BindProperty(SupportsGet = true)] public string Role { get; set; } = "Student";
+
+    public string Error { get; set; } = "";
+
+    public async Task<IActionResult> OnPostAsync()
+    {
+        User? user = await Db.LoginAsync(Email ?? "", Password ?? "");
+        if (user == null)
+        {
+            Error = "Wrong email or password.";
+            return Page();
+        }
+
+        // the chosen tab must match the role of the account
+        if (user.Role != Role)
+        {
+            Error = "This is a " + user.Role + " account. Choose \"" + user.Role + "\" above and log in again.";
+            return Page();
+        }
+
+        var claims = new List<Claim>
+        {
+            new Claim("uid", user.Id.ToString()),
+            new Claim(ClaimTypes.Name, user.Name),
+            new Claim(ClaimTypes.Role, user.Role)
+        };
+        var identity = new ClaimsIdentity(claims, "Cookies");
+        await HttpContext.SignInAsync("Cookies", new ClaimsPrincipal(identity));
+
+        return Redirect(user.Role == "Student" ? "/map" : user.Role == "Teacher" ? "/teacher/dashboard" : "/admin/users");
+    }
+}

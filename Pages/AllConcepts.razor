@@ -1,0 +1,73 @@
+@page "/concepts"
+@implements IDisposable
+@inject SkillTreeService Service
+@inject NavigationManager Nav
+
+<h2>All Concepts</h2>
+<p style="color:var(--muted)">Every topic of the course in one list.</p>
+
+<div class="filters">
+    @foreach (var f in filters)
+    {
+        string key = f.Key;
+        <button type="button" class="filter @(filter == key ? "on" : "")" @onclick="() => filter = key">@f.Value</button>
+    }
+</div>
+
+<div class="concept-list">
+    @foreach (var t in Shown)
+    {
+        <a class="concept-item" href="/topic/@t.Id">
+            <span class="pill @PillClass(t.Id)">@StateText(t.Id)</span>
+            <div style="font-weight:700;margin-top:.4rem">@t.Title</div>
+            <small style="color:var(--muted)">@t.Subtitle · @t.EstimatedHours h</small>
+        </a>
+    }
+</div>
+
+@code {
+    List<Topic> topics = new();
+    Dictionary<int, string> states = new();
+    string filter = "all";
+
+    readonly Dictionary<string, string> filters = new()
+    {
+        { "all", "All" }, { "completed", "Completed" }, { "inprogress", "In progress" }, { "nextup", "Next up" }, { "locked", "Locked" }
+    };
+
+    IEnumerable<Topic> Shown => topics.Where(t => filter == "all" || StateOf(t.Id) == filter);
+
+    string StateOf(int id) => states.GetValueOrDefault(id, "nextup");
+
+    string StateText(int id) => !Service.IsStudent ? "Topic" : StateOf(id) switch
+    {
+        "completed" => "Completed", "inprogress" => "In progress", "nextup" => "Next up", _ => "Locked"
+    };
+
+    string PillClass(int id) => !Service.IsStudent ? "" : StateOf(id) switch
+    {
+        "completed" => "green", "inprogress" => "amber", "nextup" => "brand", _ => ""
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        Service.Changed += OnUserChanged;
+        await Service.StartAsync();
+        await LoadAsync();
+
+        // /concepts?state=locked
+        var query = new Uri(Nav.Uri).Query;
+        foreach (var key in filters.Keys)
+            if (query.Contains("state=" + key)) filter = key;
+    }
+
+    void OnUserChanged() => InvokeAsync(async () => { await LoadAsync(); StateHasChanged(); });
+
+    async Task LoadAsync()
+    {
+        topics = await Service.GetTopicsAsync();
+        states = await Service.GetStatesAsync(Service.Current.Id);
+    }
+
+    public void Dispose() => Service.Changed -= OnUserChanged;
+}

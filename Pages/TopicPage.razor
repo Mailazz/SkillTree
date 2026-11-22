@@ -1,0 +1,174 @@
+@page "/topic/{Id:int}"
+@implements IDisposable
+@inject SkillTreeService Service
+@inject NavigationManager Nav
+
+@if (topic == null)
+{
+    <div class="card2"><h3>Topic not found</h3><a href="/map">Back to the Learning Path</a></div>
+}
+else if (!Service.IsStudent)
+{
+    <div class="card2">
+        <h3>@topic.Title</h3>
+        <p>@topic.Description</p>
+        <p class="not-allowed">Reading and quizzes are for students only.</p>
+        @if (Service.Can("Topics.Manage"))
+        {
+            <a class="btn-brand" href="/manage/@Id">Edit this topic</a>
+        }
+    </div>
+}
+else if (state == "locked")
+{
+    <div class="card2">
+        <div class="crumb"><a href="/map">Learning Path</a> › @topic.Title</div>
+        <h3>@topic.Title <span class="pill">Locked</span></h3>
+        <p>This topic is still locked. Complete these first:</p>
+        @foreach (var m in missing)
+        {
+            <a class="mat" href="/topic/@m.Topic.Id">
+                <div class="mat-icon PDF">@m.Percent%</div>
+                <div><strong>@m.Topic.Title</strong><small>@(m.Percent > 0 ? "In progress" : "Not started yet")</small></div>
+            </a>
+        }
+    </div>
+}
+else
+{
+    <div class="crumb"><a href="/map">Learning Path</a> › @topic.Title</div>
+
+    <div class="d-flex align-items-center gap-2 mb-1">
+        <h2 style="margin:0">@topic.Title</h2>
+        <span class="pill @StatePill.Item2">@StatePill.Item1</span>
+    </div>
+    <p style="color:var(--muted)">@topic.Description</p>
+
+    <div class="topic-grid">
+
+        <div>
+            <div class="card2">
+                <div class="card2-title">Learning Materials</div>
+
+                @foreach (var m in materials)
+                {
+                    @if (m.Kind == "PDF")
+                    {
+                        <a class="mat" href="/topic/@Id/read">
+                            <div class="mat-icon PDF">PDF</div>
+                            <div><strong>@m.Title</strong><small>@m.Detail</small></div>
+                            <div class="end">@if (progress.PdfRead) { <span class="tick">✓</span> } else { <span class="ring"></span> }</div>
+                        </a>
+                    }
+                    else
+                    {
+                        <div class="mat">
+                            <div class="mat-icon @m.Kind">@(m.Kind == "Video" ? "VID" : "BOOK")</div>
+                            <div><strong>@m.Title</strong><small>@m.Detail</small></div>
+                        </div>
+                    }
+                }
+            </div>
+
+            <div class="hint-box">
+                <strong>How it works:</strong> read every page of the PDF in order, press "Mark as read",
+                then pass the quiz (@SkillTreeService.PassPercent% or more) to complete this topic.
+            </div>
+        </div>
+
+        <div>
+            @* quiz card *@
+            <div class="card2 side-card">
+                <div class="card2-title">Quiz</div>
+                @if (progress.QuizPassed)
+                {
+                    <div class="status-box done">Quiz passed</div>
+                }
+                else if (!progress.PdfRead)
+                {
+                    <div class="opens">Opens after you mark the PDF as read.</div>
+                }
+                else
+                {
+                    <div class="opens">You can take the quiz now.</div>
+                }
+                @if (attempts.Count > 0)
+                {
+                    <small style="color:var(--muted)">Attempts: @attempts.Count · Best: @(attempts.Max(a => a.Score))/@attempts.First().Total</small>
+                }
+                <button type="button" class="btn-green mt-2" disabled="@(!progress.PdfRead)" @onclick="GoQuiz">
+                    @(progress.QuizPassed ? "Retake Quiz" : "Take Quiz")
+                </button>
+            </div>
+
+            @* online class card *@
+            <div class="card2">
+                <div class="card2-title">Online class</div>
+                @if (nextClass == null)
+                {
+                    <small style="color:var(--muted)">No online class for this topic yet.</small>
+                }
+                else
+                {
+                    <strong>@nextClass.Title</strong>
+                    <div><small style="color:var(--muted)">@nextClass.TeacherName · @nextClass.StartTime.ToLocalTime().ToString("ddd d MMM, HH:mm")</small></div>
+                    <div><small style="color:var(--muted)">@nextClass.Taken / @nextClass.Capacity seats taken</small></div>
+                    <a class="btn-line mt-2 d-inline-block" href="/classes">View classes</a>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    Topic? topic;
+    string state = "";
+    Progress progress = new();
+    List<Missing> missing = new();
+    List<Material> materials = new();
+    List<Attempt> attempts = new();
+    LiveSession? nextClass;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Service.Changed += OnUserChanged;
+        await Service.StartAsync();
+    }
+
+    protected override async Task OnParametersSetAsync() => await LoadAsync();
+
+    void GoQuiz() => Nav.NavigateTo("/quiz/" + Id);
+
+    void OnUserChanged() => InvokeAsync(async () => { await LoadAsync(); StateHasChanged(); });
+
+    async Task LoadAsync()
+    {
+        topic = (await Service.GetTopicsAsync()).FirstOrDefault(t => t.Id == Id);
+        if (topic == null) return;
+
+        int me = Service.Current.Id;
+        materials = await Service.GetMaterialsAsync(Id);
+        nextClass = (await Service.GetClassesAsync()).Where(c => c.TopicId == Id && c.StartTime > DateTime.UtcNow)
+                                                     .OrderBy(c => c.StartTime).FirstOrDefault();
+        if (!Service.IsStudent) return;
+
+        state = await Service.StateOfAsync(me, Id);
+        if (state == "locked")
+        {
+            missing = await Service.GetMissingAsync(me, topic);
+            return;
+        }
+        await Service.OpenTopicAsync(me, Id);            // saves "started"
+        progress = await Service.GetProgressAsync(me, Id);
+        attempts = await Service.GetAttemptsAsync(me, Id);
+        state = await Service.StateOfAsync(me, Id);
+    }
+
+    (string, string) StatePill =>
+        state == "completed" ? ("Completed", "green") :
+        progress.IsStarted ? ("In progress", "amber") : ("Next up", "brand");
+
+    public void Dispose() => Service.Changed -= OnUserChanged;
+}
