@@ -163,13 +163,3 @@ Open **http://localhost:5080**
 | Landing / login | `http://localhost:5080` |
 | JWT login | `http://localhost:5080/jwt-login` |
 | Forgot password | `http://localhost:5080/forgot` |
-
----
-
-## Group members
-
-| Name | Registration No. |
-|---|---|
-| MEMBER 1 | ------ |
-| MEMBER 2 | ------ |
-| MEMBER 3 | ------ |
