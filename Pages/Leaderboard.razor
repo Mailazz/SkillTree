@@ -1,25 +1,58 @@
 @page "/leaderboard"
 @inject SkillTreeService Service
 
-<h2>Leaderboard</h2>
-<p style="color:var(--muted)">Students ranked by XP.</p>
+<PageTitle>SkillTree · Leaderboard</PageTitle>
 
-<div class="card2">
-    <table class="tbl">
-        <thead><tr><th>#</th><th>Student</th><th>Topics completed</th><th>XP</th></tr></thead>
-        <tbody>
-            @for (int i = 0; i < rows.Count; i++)
-            {
-                <tr>
-                    <td>@(i + 1)</td>
-                    <td>@rows[i].Name</td>
-                    <td>@rows[i].Completed</td>
-                    <td><strong>@rows[i].Xp</strong></td>
-                </tr>
-            }
-        </tbody>
-    </table>
+<div class="pg-head">
+    <div class="hm-kick">Leaderboard</div>
+    <h1 class="pg-title">Who is growing <em>the fastest.</em></h1>
+    <p class="pg-sub">Students ranked by XP. Finish topics and pass quizzes to climb.@if (Service.IsStudent) { <br /><small>For privacy, students see each other as first name and initial. You can hide yourself on <a href="/profile">My profile</a>.</small> }</p>
 </div>
+
+@if (rows.Count == 0)
+{
+    <div class="card2"><p class="muted" style="margin:0">No students yet.</p></div>
+}
+else
+{
+    <div class="lb-podium">
+        @foreach (int place in new[] { 1, 0, 2 })
+        {
+            if (place < rows.Count)
+            {
+                var r = rows[place];
+                <div class="lb-spot p@(place + 1) @(r.UserId == Service.Current.Id ? "me" : "")">
+                    <span class="lb-face">
+                        @if (r.Avatar != "") { <img src="/avatar/@r.UserId?v=@r.Avatar" alt="" /> }
+                        else { @Initials(r.Name) }
+                        <i>@(place + 1)</i>
+                    </span>
+                    <b>@(r.UserId == Service.Current.Id ? "You" : r.Name)</b>
+                    <small>@r.Xp.ToString("N0") XP · Level @r.Level</small>
+                    <div class="lb-block"><span>@(place + 1)</span></div>
+                </div>
+            }
+        }
+    </div>
+
+    <div class="card2 lb-list">
+        @for (int i = 0; i < rows.Count; i++)
+        {
+            var r = rows[i];
+            bool me = r.UserId == Service.Current.Id;
+            <div class="lb-row @(me ? "me" : "")">
+                <span class="lb-rank">@(i + 1)</span>
+                <span class="lb-av" style="background:@Colour(i)">
+                    @if (r.Avatar != "") { <img src="/avatar/@r.UserId?v=@r.Avatar" alt="" /> }
+                    else { @Initials(r.Name) }
+                </span>
+                <span class="lb-name"><b>@(me ? r.Name + " (you)" : r.Name)</b><small>Level @r.Level · @r.Completed topic@(r.Completed == 1 ? "" : "s") completed</small></span>
+                <span class="lb-bar"><i style="width:@(rows[0].Xp == 0 ? 0 : r.Xp * 100 / rows[0].Xp)%"></i></span>
+                <span class="lb-xp">@r.Xp.ToString("N0") <small>XP</small></span>
+            </div>
+        }
+    </div>
+}
 
 @code {
     List<LeaderRow> rows = new();
@@ -29,4 +62,7 @@
         await Service.StartAsync();
         rows = await Service.GetLeaderboardAsync();
     }
+
+    static string Initials(string name) => string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(w => w[0]));
+    static string Colour(int i) => new[] { "#c9a45c", "#7f9a4e", "#4f7d6a", "#a8664a", "#6b7f99" }[i % 5];
 }

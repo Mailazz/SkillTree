@@ -1,0 +1,311 @@
+@page "/profile"
+@implements IDisposable
+@inject SkillTreeService Service
+@inject NavigationManager Nav
+
+<PageTitle>SkillTree · My profile</PageTitle>
+
+<div class="pf">
+    <section class="pf-hero">
+        <div class="pf-photo">
+            @if (Service.Real.HasAvatar)
+            {
+                <img src="/avatar/@Service.Real.Id?v=@Service.Real.Avatar" alt="Profile picture of @Service.Real.Name" />
+            }
+            else
+            {
+                <span>@Service.Real.Initials</span>
+            }
+            <label class="pf-cam" title="Change picture">
+                <svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+                <InputFile OnChange="PictureChosen" accept="image/jpeg,image/png,image/webp" />
+            </label>
+        </div>
+        <div class="pf-who">
+            <h1>@Service.Real.Name</h1>
+            <p>@Service.Real.Role@(Service.Real.City != "" ? " · " + Service.Real.City : "")@(Service.Real.JoinedAt != null ? " · joined " + Service.Real.JoinedAt.Value.ToLocalTime().ToString("MMMM yyyy") : "")</p>
+            @if (Service.Real.Bio != "") { <q>@Service.Real.Bio</q> }
+            @if (Service.Real.Role == "Student")
+            {
+                <div class="pf-chips">
+                    <span><b>@stats.Xp.ToString("N0")</b> XP</span>
+                    <span>Level <b>@stats.Level</b></span>
+                    <span><b>@stats.Completed</b> topics grown</span>
+                    <span><b>@badges.Count(b => b.Earned)</b> badges</span>
+                </div>
+            }
+        </div>
+    </section>
+
+    @if (Service.IsViewing)
+    {
+        <div class="alert-soft bad">You are viewing as another user. Go back to your own view to edit your profile.</div>
+    }
+
+    <div class="pf-grid">
+        <section class="card2">
+            <div class="card2-title">Personal details</div>
+            @if (message != "") { <div class="alert-soft @(ok ? "ok" : "bad")">@message</div> }
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label" for="pfName">Full name</label>
+                    <input id="pfName" class="form-control" @bind="name" maxlength="100" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="pfEmail">Email</label>
+                    <input id="pfEmail" class="form-control" value="@Service.Real.Email" disabled />
+                    <small class="form-hint">Your email is your login, so it cannot be changed here.</small>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="pfPhone">Phone</label>
+                    <input id="pfPhone" class="form-control" @bind="phone" maxlength="30" placeholder="+92 300 1234567" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="pfCity">City</label>
+                    <input id="pfCity" class="form-control" @bind="city" maxlength="60" placeholder="Islamabad" />
+                </div>
+                <div class="col-12">
+                    <label class="form-label" for="pfBio">About me</label>
+                    <textarea id="pfBio" class="form-control" rows="3" maxlength="300" @bind="bio" @bind:event="oninput" placeholder="A line about you, your goals or what you love to build."></textarea>
+                    <small class="form-hint">@bio.Length / 300</small>
+                </div>
+            </div>
+            <button type="button" class="btn-brand mt-3" disabled="@Service.IsViewing" @onclick="SaveAsync">Save changes</button>
+        </section>
+
+        <div>
+            <section class="card2 side-card">
+                <div class="card2-title">Profile picture</div>
+                <p class="muted" style="font-size:.92rem">JPG, PNG or WEBP, up to 3 MB. A square photo looks best.</p>
+                @if (picMessage != "") { <div class="alert-soft @(picOk ? "ok" : "bad")">@picMessage</div> }
+                <label class="btn-line pf-upload">
+                    @(busy ? "Uploading…" : Service.Real.HasAvatar ? "Change picture" : "Upload picture")
+                    <InputFile OnChange="PictureChosen" accept="image/jpeg,image/png,image/webp" />
+                </label>
+                @if (Service.Real.HasAvatar)
+                {
+                    <button type="button" class="cancel-link" @onclick="RemovePicture">Remove picture</button>
+                }
+            </section>
+
+            <section class="card2 side-card" id="claude">
+                <div class="card2-title">Connect Claude</div>
+                <p class="muted" style="font-size:.92rem">
+                    @if (Service.Real.Role == "Student")
+                    {
+                        <text>Study with Claude: it can read your unlocked topics, show your progress and send questions to your teachers. It never sees quiz questions or answers, and it is switched off while a quiz runs.</text>
+                    }
+                    else
+                    {
+                        <text>Let Claude read student reports, answer student questions and add quiz questions to the bank for you.</text>
+                    }
+                </p>
+                @if (newKey != "")
+                {
+                    <div class="alert-soft ok">Copy your key now. It is shown only once.</div>
+                    <code class="mcp-code">@newKey</code>
+                    <div class="mcp-how">
+                        <b>Claude website</b> (claude.ai → Settings → Connectors → Add custom connector). Start a tunnel first and put its https address in place of http://localhost:5080:
+                        <code class="mcp-code">@(McpUrl)/@newKey</code>
+                        <b>Claude Code</b> (terminal):
+                        <code class="mcp-code">claude mcp add --transport http skilltree @(McpUrl) --header "Authorization: Bearer @newKey"</code>
+                        <b>Claude Desktop</b>: Settings → Developer → Edit Config, then add:
+                        <code class="mcp-code">@DesktopConfig</code>
+                        <small class="muted">Put it inside "mcpServers" and restart Claude Desktop. Needs Node.js for npx. The app must be running.</small>
+                    </div>
+                }
+                else if (keyDate != null)
+                {
+                    <p style="font-size:.92rem">A key is active since @keyDate.Value.ToLocalTime().ToString("d MMM yyyy").</p>
+                }
+                <div class="d-flex gap-2 flex-wrap">
+                    <button type="button" class="btn-line" disabled="@Service.IsViewing" @onclick="CreateKeyAsync">@(keyDate == null ? "Create access key" : "Create a new key")</button>
+                    @if (keyDate != null)
+                    {
+                        <button type="button" class="cancel-link" @onclick="RevokeKeyAsync">Turn off</button>
+                    }
+                </div>
+            </section>
+
+            <section class="card2">
+                <div class="card2-title">Change password</div>
+                @if (pwMessage != "") { <div class="alert-soft @(pwOk ? "ok" : "bad")">@pwMessage</div> }
+                <label class="form-label" for="pfCur">Current password</label>
+                <input id="pfCur" type="password" class="form-control mb-2" @bind="current" autocomplete="current-password" />
+                <label class="form-label" for="pfNew">New password</label>
+                <input id="pfNew" type="password" class="form-control mb-1" @bind="next" @bind:event="oninput" autocomplete="new-password" />
+                <ul class="pw-rules">
+                    <li class="@(next.Length >= 8 ? "ok" : "")">8+ characters</li>
+                    <li class="@(next.Any(char.IsLetter) ? "ok" : "")">a letter</li>
+                    <li class="@(next.Any(char.IsDigit) ? "ok" : "")">a number</li>
+                    <li class="@(next.Length > 0 && !next.All(char.IsLetterOrDigit) && !next.Any(char.IsWhiteSpace) ? "ok" : "")">a special character</li>
+                </ul>
+                <label class="form-label" for="pfRep">Repeat new password</label>
+                <input id="pfRep" type="password" class="form-control" @bind="repeat" autocomplete="new-password" />
+                <button type="button" class="btn-line mt-3" disabled="@Service.IsViewing" @onclick="ChangePasswordAsync">Update password</button>
+                <small class="form-hint d-block mt-2">Changing your password logs you out on every other device.</small>
+            </section>
+
+            <section class="card2 side-card">
+                <div class="card2-title">Privacy</div>
+                @if (privMessage != "") { <div class="alert-soft @(privOk ? "ok" : "bad")">@privMessage</div> }
+                <ul class="pv-list">
+                    <li>Your email, phone and city are only visible to you, your teachers and the admin.</li>
+                    <li>Your assignment files can only be opened by you and your teachers.</li>
+                    <li>Claude never receives emails, phone numbers or passwords.</li>
+                </ul>
+                @if (Service.Real.Role == "Student")
+                {
+                    <label class="as-switch mt-2">
+                        <input type="checkbox" checked="@(!Service.Real.HideFromLeaderboard)" disabled="@Service.IsViewing" @onchange="LeaderboardChanged" />
+                        <span><b>Show me on the leaderboard</b><small>Other students see you as @SkillTreeService.ShortName(Service.Real.Name). Turn this off to be hidden from them.</small></span>
+                    </label>
+
+                    @if (!deleting)
+                    {
+                        <button type="button" class="cancel-link mt-3" style="color:#a8452f" disabled="@Service.IsViewing" @onclick="() => deleting = true">Delete my account…</button>
+                    }
+                    else
+                    {
+                        <div class="pv-delete mt-3">
+                            <b>Delete my account</b>
+                            <p>Your progress, quiz results, assignments, questions and picture are deleted for ever.</p>
+                            <input type="password" class="form-control mb-2" placeholder="Your password" @bind="deletePassword" autocomplete="current-password" />
+                            <label class="pv-check"><input type="checkbox" @bind="deleteConfirmed" /> I understand this cannot be undone</label>
+                            <div class="d-flex gap-2 mt-2">
+                                <button type="button" class="btn-brand" style="background:#a8452f;box-shadow:0 4px 0 #7a2f1f" @onclick="DeleteAccountAsync">Delete for ever</button>
+                                <button type="button" class="btn-line" @onclick="() => deleting = false">Cancel</button>
+                            </div>
+                        </div>
+                    }
+                }
+            </section>
+        </div>
+    </div>
+</div>
+
+@code {
+    string name = "", phone = "", city = "", bio = "";
+    string current = "", next = "", repeat = "";
+    string message = "", picMessage = "", pwMessage = "";
+    bool ok, picOk, pwOk, busy;
+    StudentStats stats = new();
+    string newKey = "";
+    DateTime? keyDate;
+
+    string McpUrl => Nav.BaseUri.TrimEnd('/') + "/mcp";
+
+    string DesktopConfig =>
+        "\"skilltree\": { \"command\": \"npx\", \"args\": [\"-y\", \"mcp-remote\", \"" + McpUrl + "\", \"--header\", \"Authorization:${SKILLTREE_AUTH}\"], " +
+        "\"env\": { \"SKILLTREE_AUTH\": \"Bearer " + newKey + "\" } }";
+
+    async Task CreateKeyAsync()
+    {
+        newKey = await Service.CreateMcpKeyAsync();
+        keyDate = await Service.GetMcpKeyDateAsync();
+    }
+
+    async Task RevokeKeyAsync()
+    {
+        await Service.RevokeMcpKeyAsync();
+        newKey = "";
+        keyDate = null;
+    }
+    List<BadgeInfo> badges = new();
+    string privMessage = "", deletePassword = "";
+    bool privOk, deleting, deleteConfirmed;
+
+    async Task LeaderboardChanged(ChangeEventArgs e)
+    {
+        bool show = e.Value is bool b && b;
+        string error = await Service.SetLeaderboardHiddenAsync(!show);
+        privOk = error == "";
+        privMessage = privOk ? (show ? "You are shown on the leaderboard." : "You are hidden from other students on the leaderboard.") : error;
+    }
+
+    async Task DeleteAccountAsync()
+    {
+        string error = await Service.DeleteMyAccountAsync(deletePassword, deleteConfirmed);
+        deletePassword = "";
+        if (error != "") { privOk = false; privMessage = error; return; }
+        Nav.NavigateTo("/logout", forceLoad: true);
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Service.Changed += OnChanged;
+        await Service.StartAsync();
+        Fill();
+        await LoadStatsAsync();
+        keyDate = await Service.GetMcpKeyDateAsync();
+    }
+
+    void Fill()
+    {
+        name = Service.Real.Name;
+        phone = Service.Real.Phone;
+        city = Service.Real.City;
+        bio = Service.Real.Bio;
+    }
+
+    async Task LoadStatsAsync()
+    {
+        if (Service.Real.Role != "Student") return;
+        stats = await Service.GetStatsAsync(Service.Real.Id);
+        badges = await Service.GetBadgesAsync(Service.Real.Id);
+    }
+
+    async Task SaveAsync()
+    {
+        string error = await Service.UpdateProfileAsync(name, bio, phone, city);
+        ok = error == "";
+        message = ok ? "Your profile is saved." : error;
+    }
+
+    async Task PictureChosen(InputFileChangeEventArgs e)
+    {
+        picMessage = "";
+        if (e.File.Size > FileStore.MaxAvatarBytes)
+        {
+            picOk = false;
+            picMessage = "The picture is bigger than 3 MB.";
+            return;
+        }
+        busy = true;
+        try
+        {
+            await using Stream stream = e.File.OpenReadStream(FileStore.MaxAvatarBytes);
+            string error = await Service.SetAvatarAsync(stream);
+            picOk = error == "";
+            picMessage = picOk ? "New picture saved." : error;
+        }
+        catch (Exception)
+        {
+            picOk = false;
+            picMessage = "The upload did not work. Please try again.";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    async Task RemovePicture()
+    {
+        await Service.RemoveAvatarAsync();
+        picOk = true;
+        picMessage = "Picture removed.";
+    }
+
+    async Task ChangePasswordAsync()
+    {
+        string error = await Service.ChangePasswordAsync(current, next, repeat);
+        pwOk = error == "";
+        pwMessage = pwOk ? "Your password was changed." : error;
+        if (pwOk) { current = ""; next = ""; repeat = ""; }
+    }
+
+    void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Service.Changed -= OnChanged;
+}

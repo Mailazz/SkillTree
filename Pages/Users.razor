@@ -12,8 +12,18 @@
 }
 else
 {
-    <h2 class="page-title">Users and roles</h2>
-    <p class="page-sub">The Super Admin adds teachers here. Students create their own account on the register page.</p>
+    <div class="pg-head">
+        <div class="hm-kick">Super Admin</div>
+        <h1 class="pg-title">Users and <em>roles.</em></h1>
+        <p class="pg-sub">There is one Super Admin. Only you can create teacher accounts; students create their own account on the register page.</p>
+    </div>
+
+    <div class="stats">
+        <div class="stat"><small>Teachers</small><strong>@users.Count(u => u.Role == "Teacher")</strong></div>
+        <div class="stat"><small>Students</small><strong>@users.Count(u => u.Role == "Student")</strong></div>
+        <div class="stat"><small>All accounts</small><strong>@users.Count</strong></div>
+        <div class="stat"><small>Reports</small><strong style="font-size:18px"><a href="/reports/progress.csv">Download CSV</a></strong></div>
+    </div>
 
     @if (message != "") { <div class="alert-soft @(messageOk ? "ok" : "bad")">@message</div> }
 
@@ -28,44 +38,94 @@ else
                 <label class="form-label">Email</label>
                 <input class="form-control" @bind="email" />
             </div>
-            <div class="col-md-2">
+            <div class="col-md-3">
                 <label class="form-label">Password</label>
-                <input class="form-control" type="text" @bind="password" />
+                <input class="form-control" type="password" autocomplete="new-password" placeholder="Letter, number, symbol, 8+" @bind="password" />
             </div>
             <div class="col-md-2 d-flex align-items-end">
                 <button type="button" class="btn-brand w-100" @onclick="AddAsync">Add teacher</button>
             </div>
         </div>
-        <div class="form-hint">The teacher logs in with this email and password (choose the Teacher tab on the login page).</div>
+        <div class="form-hint">The teacher logs in with this email and password on the Teacher tab, and can change the password later. @PasswordRules.Hint</div>
+    </div>
+
+    <div class="filters">
+        @foreach (var f in new[] { "All", "Teacher", "Student" })
+        {
+            string key = f;
+            <button type="button" class="filter @(filter == key ? "on" : "")" @onclick="() => filter = key">@(key == "All" ? "Everyone" : key + "s")</button>
+        }
+        <input class="form-control" style="max-width:260px;margin-left:auto" placeholder="Search name or email" @bind="search" @bind:event="oninput" />
     </div>
 
     <div class="card2">
-        <div class="card2-title">All users (@users.Count)</div>
         <table class="tbl">
-            <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>View as this user</th></tr></thead>
+            <thead><tr><th>Name</th><th>Email</th><th>Role</th><th style="text-align:right">Actions</th></tr></thead>
             <tbody>
-                @foreach (var u in users)
+                @foreach (var u in Shown)
                 {
-                    int id = u.Id;
-                    <tr>
-                        <td>@u.Name</td>
-                        <td>@u.Email</td>
-                        <td><span class="role-pill @(u.Role == "Super Admin" ? "Super" : u.Role)">@u.Role</span></td>
-                        <td>
-                            @if (u.Role == "Teacher")
-                            {
-                                <button type="button" class="btn-imp" @onclick="() => ViewAsAsync(id)">View as teacher</button>
-                            }
-                            else if (u.Role == "Student")
-                            {
-                                <button type="button" class="btn-imp" @onclick="() => ViewAsAsync(id)">View as student</button>
-                            }
-                            else
-                            {
-                                <span class="not-allowed">Not allowed</span>
-                            }
-                        </td>
-                    </tr>
+                    var user = u;
+                    @if (editId == user.Id)
+                    {
+                        <tr class="us-edit">
+                            <td><input class="form-control" @bind="editName" /></td>
+                            <td><input class="form-control" @bind="editEmail" /></td>
+                            <td>
+                                <select class="form-select" @bind="editRole">
+                                    <option value="Teacher">Teacher</option>
+                                    <option value="Student">Student</option>
+                                </select>
+                            </td>
+                            <td style="text-align:right;white-space:nowrap">
+                                <button type="button" class="btn-brand" @onclick="SaveEditAsync">Save</button>
+                                <button type="button" class="btn-line" @onclick="() => editId = 0">Cancel</button>
+                            </td>
+                        </tr>
+                    }
+                    else
+                    {
+                        <tr>
+                            <td>
+                                <div class="us-who">
+                                    @if (user.HasAvatar) { <img src="/avatar/@user.Id?v=@user.Avatar" alt="" /> } else { <span>@user.Initials</span> }
+                                    <b>@user.Name</b>
+                                </div>
+                            </td>
+                            <td>@user.Email</td>
+                            <td><span class="role-pill @(user.Role == "Super Admin" ? "Super" : user.Role)">@user.Role</span></td>
+                            <td style="text-align:right">
+                                @if (user.Role == "Super Admin")
+                                {
+                                    <span class="not-allowed">That's you</span>
+                                }
+                                else
+                                {
+                                    <div class="us-actions">
+                                        <button type="button" class="btn-imp" @onclick="() => ViewAsAsync(user.Id)">View as</button>
+                                        <button type="button" class="btn-imp" @onclick="() => StartEdit(user)">Edit</button>
+                                        <button type="button" class="btn-imp" @onclick="() => { resetId = user.Id; newPassword = string.Empty; deleteId = 0; }">Reset password</button>
+                                        <button type="button" class="btn-imp danger" @onclick="() => { deleteId = user.Id; resetId = 0; }">Delete</button>
+                                    </div>
+                                    @if (resetId == user.Id)
+                                    {
+                                        <div class="us-inline">
+                                            <input class="form-control" type="password" autocomplete="new-password" placeholder="New password (8+, letter, number, symbol)" @bind="newPassword" />
+                                            <button type="button" class="btn-brand" @onclick="ResetAsync">Set</button>
+                                            <button type="button" class="cancel-link" @onclick="() => resetId = 0">Cancel</button>
+                                        </div>
+                                    }
+                                    @if (deleteId == user.Id)
+                                    {
+                                        <div class="us-inline danger">
+                                            <span>Delete @user.Name and all of their progress? This cannot be undone.</span>
+                                            <button type="button" class="btn-brand" style="background:#a8452f;box-shadow:0 4px 0 #7a2f1f" @onclick="DeleteAsync">Delete for ever</button>
+                                            <button type="button" class="cancel-link" @onclick="() => deleteId = 0">Keep</button>
+                                        </div>
+                                    }
+                                }
+                            </td>
+                        </tr>
+                    }
                 }
             </tbody>
         </table>
@@ -74,8 +134,15 @@ else
 
 @code {
     List<User> users = new();
-    string name = "", email = "", password = "123456", message = "";
+    string name = "", email = "", password = "", message = "", filter = "All", search = "";
     bool messageOk;
+    int editId, resetId, deleteId;
+    string editName = "", editEmail = "", editRole = "Student", newPassword = "";
+
+    IEnumerable<User> Shown => users
+        .Where(u => filter == "All" || u.Role == filter || (filter == "All" && u.Role == "Super Admin"))
+        .Where(u => search.Trim() == "" || u.Name.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase) || u.Email.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase))
+        .OrderBy(u => u.Role == "Super Admin" ? 0 : u.Role == "Teacher" ? 1 : 2).ThenBy(u => u.Name);
 
     protected override async Task OnInitializedAsync()
     {
@@ -86,18 +153,55 @@ else
 
     void OnUserChanged() => InvokeAsync(StateHasChanged);
 
+    void Report(string error, string ok)
+    {
+        messageOk = error == "";
+        message = messageOk ? ok : error;
+    }
+
     async Task AddAsync()
     {
         string error = await Service.AddUserAsync(name, email, "Teacher", password);
-        message = error == "" ? name + " was added." : error;
-        messageOk = error == "";
-        if (messageOk) { name = ""; email = ""; users = await Service.GetUsersAsync(); }
+        Report(error, name + " was added as a teacher.");
+        if (messageOk) { name = ""; email = ""; password = ""; users = await Service.GetUsersAsync(); }
+    }
+
+    void StartEdit(User u)
+    {
+        editId = u.Id;
+        editName = u.Name;
+        editEmail = u.Email;
+        editRole = u.Role;
+        resetId = 0;
+        deleteId = 0;
+    }
+
+    async Task SaveEditAsync()
+    {
+        string error = await Service.AdminUpdateUserAsync(editId, editName, editEmail, editRole);
+        Report(error, "Saved.");
+        if (messageOk) { editId = 0; users = await Service.GetUsersAsync(); }
+    }
+
+    async Task ResetAsync()
+    {
+        string error = await Service.AdminResetPasswordAsync(resetId, newPassword);
+        Report(error, "The new password is set. Tell it to the user.");
+        if (messageOk) { resetId = 0; newPassword = ""; }
+    }
+
+    async Task DeleteAsync()
+    {
+        string error = await Service.AdminDeleteUserAsync(deleteId);
+        Report(error, "The account was deleted.");
+        deleteId = 0;
+        users = await Service.GetUsersAsync();
     }
 
     async Task ViewAsAsync(int userId)
     {
         string error = await Service.ViewAsAsync(userId);
-        if (error != "") { message = error; messageOk = false; return; }
+        if (error != "") { Report(error, ""); return; }
         Nav.NavigateTo(Service.IsStudent ? "/map" : "/teacher/dashboard");
     }
 

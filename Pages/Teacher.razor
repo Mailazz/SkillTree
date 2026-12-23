@@ -12,6 +12,14 @@ else
 {
     <h2>Teacher Dashboard</h2>
     <p style="color:var(--muted)">How the class is doing in @pathName.</p>
+    <div class="d-flex gap-2 flex-wrap mb-3">
+        <a class="btn-brand" href="/reports/progress.csv">Download progress report (CSV)</a>
+        <a class="btn-line" href="/questions">Question bank</a>
+        <a class="btn-line" href="/doubts">Student questions@(openDoubts > 0 ? " (" + openDoubts + ")" : "")</a>
+        <a class="btn-line" href="/teacher/reading">Reading status</a>
+        <a class="btn-line" href="/assignments">Assignments@(toMark > 0 ? " (" + toMark + " to mark)" : "")</a>
+        <a class="btn-line" href="/classes">Classes and attendance</a>
+    </div>
 
     <div class="stats">
         <div class="stat"><small>Students</small><strong>@students</strong></div>
@@ -60,14 +68,48 @@ else
             </div>
         </div>
     </div>
+
+    <div class="card2 mt-3">
+        <div class="card2-title">Every student at a glance</div>
+        @if (report.Count == 0)
+        {
+            <p class="muted" style="margin:0">No students yet.</p>
+        }
+        else
+        {
+            <div style="overflow-x:auto">
+                <table class="tbl">
+                    <thead><tr><th>Student</th><th>Topics</th><th>Overall</th><th>Quizzes</th><th>Assignments</th><th>Avg marks</th><th>Classes</th><th>Last active</th></tr></thead>
+                    <tbody>
+                        @foreach (var r in report)
+                        {
+                            <tr>
+                                <td><b>@r.Name</b>@if (r.Stuck != "") { <br /><small class="fail">Stuck: @r.Stuck</small> }</td>
+                                <td>@r.Completed / @r.TotalTopics</td>
+                                <td><div class="at-time"><div class="as-meter"><div style="width:@r.Overall%"></div></div><span>@r.Overall%</span></div></td>
+                                <td>@r.Passed passed@(r.Cancelled > 0 ? " · " + r.Cancelled + " cancelled" : "")</td>
+                                <td>@r.AssignmentsDone / @r.AssignmentsGiven</td>
+                                <td>@(r.MarksPercent == null ? "–" : r.MarksPercent + "%")</td>
+                                <td>@r.ClassesAttended / @r.ClassesBooked</td>
+                                <td>@(r.LastActive?.ToLocalTime().ToString("d MMM") ?? "–")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
 }
 
 @code {
+    List<StudentReportRow> report = new();
+    int toMark;
     string pathName = "";
     int students, average, passed;
     List<TopicStat> stats = new();
     List<StuckRow> stuck = new();
     LiveSession? nextClass;
+    int openDoubts;
 
     protected override async Task OnInitializedAsync()
     {
@@ -86,7 +128,10 @@ else
         passed = await Service.GetQuizzesPassedPercentAsync();
         stats = await Service.GetTopicStatsAsync();
         stuck = await Service.GetStuckAsync();
+        openDoubts = (await Service.GetDoubtsAsync(0, true)).Count;
         nextClass = (await Service.GetClassesAsync()).Where(c => c.StartTime > DateTime.UtcNow).OrderBy(c => c.StartTime).FirstOrDefault();
+        report = await Service.GetClassReportAsync();
+        toMark = await Service.CountOpenAssignmentsAsync();
     }
 
     public void Dispose() => Service.Changed -= OnUserChanged;

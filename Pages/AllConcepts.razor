@@ -4,7 +4,7 @@
 @inject NavigationManager Nav
 
 <h2>All Concepts</h2>
-<p style="color:var(--muted)">Every topic of the course in one list.</p>
+<p style="color:var(--muted)">@(query == "" ? "Every topic of the course in one list." : "Search results for \"" + query + "\"")</p>
 
 <div class="filters">
     @foreach (var f in filters)
@@ -13,6 +13,11 @@
         <button type="button" class="filter @(filter == key ? "on" : "")" @onclick="() => filter = key">@f.Value</button>
     }
 </div>
+
+@if (query != "" && !Shown.Any())
+{
+    <div class="card2"><strong>Nothing found.</strong> No topic, class note or PDF matches "@query". Try another word.</div>
+}
 
 <div class="concept-list">
     @foreach (var t in Shown)
@@ -35,7 +40,12 @@
         { "all", "All" }, { "completed", "Completed" }, { "inprogress", "In progress" }, { "nextup", "Next up" }, { "locked", "Locked" }
     };
 
-    IEnumerable<Topic> Shown => topics.Where(t => filter == "all" || StateOf(t.Id) == filter);
+    string query = "";
+
+    List<int> matchedIds = new();
+
+    IEnumerable<Topic> Shown => topics.Where(t => (filter == "all" || StateOf(t.Id) == filter)
+        && (query == "" || matchedIds.Contains(t.Id)));
 
     string StateOf(int id) => states.GetValueOrDefault(id, "nextup");
 
@@ -52,13 +62,21 @@
     protected override async Task OnInitializedAsync()
     {
         Service.Changed += OnUserChanged;
+        Nav.LocationChanged += OnLocationChanged;
         await Service.StartAsync();
         await LoadAsync();
+        await ReadQueryAsync();
+    }
 
-        // /concepts?state=locked
-        var query = new Uri(Nav.Uri).Query;
-        foreach (var key in filters.Keys)
-            if (query.Contains("state=" + key)) filter = key;
+    void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) =>
+        InvokeAsync(async () => { await ReadQueryAsync(); StateHasChanged(); });
+
+    async Task ReadQueryAsync()
+    {
+        var values = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Nav.Uri).Query);
+        query = values.TryGetValue("q", out var q) ? q.ToString().Trim() : "";
+        if (values.TryGetValue("state", out var st) && filters.ContainsKey(st.ToString())) filter = st.ToString();
+        matchedIds = query == "" ? new List<int>() : (await Service.SearchTopicsAsync(query)).Select(t => t.Id).ToList();
     }
 
     void OnUserChanged() => InvokeAsync(async () => { await LoadAsync(); StateHasChanged(); });
@@ -69,5 +87,9 @@
         states = await Service.GetStatesAsync(Service.Current.Id);
     }
 
-    public void Dispose() => Service.Changed -= OnUserChanged;
+    public void Dispose()
+    {
+        Service.Changed -= OnUserChanged;
+        Nav.LocationChanged -= OnLocationChanged;
+    }
 }

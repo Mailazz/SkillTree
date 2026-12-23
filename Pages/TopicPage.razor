@@ -13,11 +13,23 @@ else if (!Service.IsStudent)
         <h3>@topic.Title</h3>
         <p>@topic.Description</p>
         <p class="not-allowed">Reading and quizzes are for students only.</p>
-        @if (Service.Can("Topics.Manage"))
-        {
-            <a class="btn-brand" href="/manage/@Id">Edit this topic</a>
-        }
+        <div class="d-flex gap-2 flex-wrap">
+            @if (Service.Can("Topics.Manage"))
+            {
+                <a class="btn-brand" href="/manage/@Id">Edit this topic</a>
+            }
+            @if (Service.Can("Quizzes.Manage"))
+            {
+                <a class="btn-line" href="/questions/@Id">Question bank</a>
+            }
+            @if (Service.Can("Doubts.Answer"))
+            {
+                <a class="btn-line" href="/doubts">Student questions</a>
+            }
+        </div>
     </div>
+    <div class="mt-3"><TopicFiles TopicId="Id" /></div>
+    <TopicNotes TopicId="Id" />
 }
 else if (state == "locked")
 {
@@ -70,9 +82,60 @@ else
                 }
             </div>
 
+            <TopicFiles TopicId="Id" Changed="ReloadReadingAsync" />
+
+            <TopicNotes TopicId="Id" Changed="ReloadReadingAsync" />
+
             <div class="hint-box">
-                <strong>How it works:</strong> read every page of the PDF in order, press "Mark as read",
-                then pass the quiz (@SkillTreeService.PassPercent% or more) to complete this topic.
+                <strong>How it works:</strong> read the lesson to the end and press "Mark as read", open every teacher PDF and note
+                and tick <em>I have read this</em>. Then the quiz opens: @SkillTreeService.QuizSize random questions, @SkillTreeService.PassPercent% to pass.
+            </div>
+
+            <div class="card2 mt-3">
+                <div class="card2-title">Ask your teacher</div>
+                @{ var ordered = doubts.OrderBy(x => x.Doubt.CreatedAt).ToList(); }
+                @for (int n = 0; n < ordered.Count; n++)
+                {
+                    var d = ordered[n];
+                    int doubtId = d.Doubt.Id;
+                    <div class="dbt">
+                        <div class="dbt-row">
+                            <span class="dbt-no">Q@(n + 1)</span>
+                            <div class="dbt-body">
+                                @if (editDoubtId == doubtId)
+                                {
+                                    <textarea class="form-control" rows="3" maxlength="1000" @bind="editDoubtText" @bind:event="oninput"></textarea>
+                                    <div class="d-flex gap-2 mt-2">
+                                        <button type="button" class="btn-brand" @onclick="SaveDoubtAsync">Save</button>
+                                        <button type="button" class="btn-line" @onclick="() => editDoubtId = 0">Cancel</button>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <p class="dbt-q">@d.Doubt.Text</p>
+                                }
+                                @if (d.Doubt.IsAnswered)
+                                {
+                                    <p class="dbt-a"><b>@d.TeacherName:</b> @d.Doubt.Answer</p>
+                                }
+                                <div class="dbt-meta">
+                                    <small class="muted">@(d.Doubt.IsAnswered ? "Answered" : "Waiting for an answer") · asked @d.Doubt.CreatedAt.ToLocalTime().ToString("d MMM, HH:mm")</small>
+                                    @if (editDoubtId != doubtId && !Service.IsPreview)
+                                    {
+                                        @if (!d.Doubt.IsAnswered)
+                                        {
+                                            <button type="button" class="cancel-link" @onclick="() => { editDoubtId = doubtId; editDoubtText = d.Doubt.Text; }">Edit</button>
+                                        }
+                                        <button type="button" class="cancel-link" @onclick="() => DeleteDoubtAsync(doubtId)">Delete</button>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                }
+                <textarea class="form-control" rows="3" maxlength="1000" placeholder="Stuck on something? Ask your teachers about @topic.Title…" @bind="doubtText" @bind:event="oninput"></textarea>
+                @if (doubtMessage != "") { <div class="alert-soft @(doubtOk ? "ok" : "bad") mt-2">@doubtMessage</div> }
+                <button type="button" class="btn-line mt-2" disabled="@(Service.IsPreview)" @onclick="AskAsync">Send question</button>
             </div>
         </div>
 
@@ -80,23 +143,33 @@ else
             @* quiz card *@
             <div class="card2 side-card">
                 <div class="card2-title">Quiz</div>
+                <div class="rd-list">
+                    @if (reading.LessonPages > 0)
+                    {
+                        <div class="@(reading.LessonRead ? "on" : "")"><i>@(reading.LessonRead ? "✓" : "")</i>Lesson read and marked</div>
+                    }
+                    @foreach (var item in reading.Items)
+                    {
+                        <div class="@(item.Confirmed ? "on" : "")"><i>@(item.Confirmed ? "✓" : "")</i>@(item.Kind == "file" ? "PDF" : "Notes"): @item.Title</div>
+                    }
+                </div>
                 @if (progress.QuizPassed)
                 {
                     <div class="status-box done">Quiz passed</div>
                 }
-                else if (!progress.PdfRead)
+                else if (!reading.AllDone)
                 {
-                    <div class="opens">Opens after you mark the PDF as read.</div>
+                    <div class="opens">Opens when all @reading.Required item@(reading.Required == 1 ? " is" : "s are") read and ticked (@reading.Done done).</div>
                 }
                 else
                 {
-                    <div class="opens">You can take the quiz now.</div>
+                    <div class="opens">You can take the quiz now: @SkillTreeService.QuizSize random questions, @SkillTreeService.QuizMinutes minutes.</div>
                 }
                 @if (attempts.Count > 0)
                 {
-                    <small style="color:var(--muted)">Attempts: @attempts.Count · Best: @(attempts.Max(a => a.Score))/@attempts.First().Total</small>
+                    <small style="color:var(--muted)">Attempts: @attempts.Count · Best: @(attempts.Max(a => a.Score))/@(attempts.Max(a => a.Total))@(attempts.Any(a => a.Cancelled) ? " · " + attempts.Count(a => a.Cancelled) + " cancelled" : "")</small>
                 }
-                <button type="button" class="btn-green mt-2" disabled="@(!progress.PdfRead)" @onclick="GoQuiz">
+                <button type="button" class="btn-green mt-2" disabled="@(!reading.AllDone)" @onclick="GoQuiz">
                     @(progress.QuizPassed ? "Retake Quiz" : "Take Quiz")
                 </button>
             </div>
@@ -130,6 +203,45 @@ else
     List<Material> materials = new();
     List<Attempt> attempts = new();
     LiveSession? nextClass;
+    ReadingSummary reading = new();
+    List<DoubtRow> doubts = new();
+    string doubtText = "", doubtMessage = "";
+    bool doubtOk;
+
+    async Task ReloadReadingAsync()
+    {
+        reading = await Service.GetReadingAsync(Service.Current.Id, Id);
+        StateHasChanged();
+    }
+
+    int editDoubtId;
+    string editDoubtText = "";
+
+    async Task SaveDoubtAsync()
+    {
+        string error = await Service.EditDoubtAsync(editDoubtId, editDoubtText);
+        doubtOk = error == "";
+        doubtMessage = doubtOk ? "Question updated." : error;
+        if (doubtOk) editDoubtId = 0;
+        doubts = await Service.GetDoubtsAsync(Id, false);
+    }
+
+    async Task DeleteDoubtAsync(int id)
+    {
+        string error = await Service.DeleteDoubtAsync(id);
+        doubtOk = error == "";
+        doubtMessage = doubtOk ? "Question deleted." : error;
+        doubts = await Service.GetDoubtsAsync(Id, false);
+    }
+
+    async Task AskAsync()
+    {
+        string error = await Service.AskDoubtAsync(Id, doubtText);
+        doubtOk = error == "";
+        doubtMessage = doubtOk ? "Sent. You will get a notification when a teacher answers." : error;
+        if (doubtOk) doubtText = "";
+        doubts = await Service.GetDoubtsAsync(Id, false);
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -164,6 +276,8 @@ else
         progress = await Service.GetProgressAsync(me, Id);
         attempts = await Service.GetAttemptsAsync(me, Id);
         state = await Service.StateOfAsync(me, Id);
+        reading = await Service.GetReadingAsync(me, Id);
+        doubts = await Service.GetDoubtsAsync(Id, false);
     }
 
     (string, string) StatePill =>

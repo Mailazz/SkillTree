@@ -50,7 +50,10 @@
     {
         int id = c.Id;
         <div class="class-card">
-            <span class="pill brand">@c.TopicTitle</span>
+            <div class="d-flex gap-2 align-items-center flex-wrap">
+                <span class="pill brand">@c.TopicTitle</span>
+                @if (SkillTreeService.IsLive(c)) { <span class="live-pill">● Live now</span> }
+            </div>
             <h3>@c.Title</h3>
             <div class="small">Teacher: @c.TeacherName</div>
             <div class="small">@c.StartTime.ToLocalTime().ToString("ddd d MMM, HH:mm")</div>
@@ -72,6 +75,7 @@
                     else
                     {
                         <button type="button" class="btn-booked" disabled>✓ Booked</button>
+                        <small class="muted" style="text-align:center">Join opens when your teacher starts the class.</small>
                     }
                     <button type="button" class="cancel-link" @onclick="() => CancelAsync(id)">Cancel booking</button>
                 }
@@ -84,9 +88,40 @@
                     <button type="button" class="btn-brand w-100" @onclick="() => BookAsync(id)">Book a seat</button>
                 }
             }
-            else if (Service.IsTeacher && c.TeacherId == Service.Current.Id)
+            else if (Service.IsTeacher && c.TeacherId == Service.Current.Id || Service.IsSuperAdmin)
             {
-                <button type="button" class="btn-green" @onclick="() => Join(id)">Start class (video)</button>
+                @if (Service.IsTeacher)
+                {
+                    <button type="button" class="btn-green" @onclick="() => Join(id)">Start class (video)</button>
+                }
+                @if (editId == id)
+                {
+                    <div class="cl-edit">
+                        <input class="form-control mb-2" @bind="editForm.Title" placeholder="Title" />
+                        <input class="form-control mb-2" type="datetime-local" @bind="editForm.Start" @bind:format="yyyy-MM-ddTHH:mm" />
+                        <input class="form-control mb-2" type="number" min="1" max="30" @bind="editForm.Capacity" />
+                        <div class="d-flex gap-2">
+                            <button type="button" class="btn-brand" @onclick="SaveEditAsync">Save</button>
+                            <button type="button" class="btn-line" @onclick="() => editId = 0">Close</button>
+                        </div>
+                    </div>
+                }
+                else if (cancelId == id)
+                {
+                    <div class="us-inline danger">
+                        <span>Cancel this class? @c.Taken booked student@(c.Taken == 1 ? "" : "s") will be told.</span>
+                        <button type="button" class="btn-brand" style="background:#a8452f;box-shadow:0 4px 0 #7a2f1f" @onclick="() => CancelClassAsync(id)">Cancel class</button>
+                        <button type="button" class="cancel-link" @onclick="() => cancelId = 0">Keep it</button>
+                    </div>
+                }
+                else
+                {
+                    <div class="d-flex gap-3 mt-1 flex-wrap">
+                        <a class="cancel-link" href="/classes/attendance/@id">Attendance</a>
+                        <button type="button" class="cancel-link" @onclick="() => StartEdit(c)">Edit</button>
+                        <button type="button" class="cancel-link" @onclick="() => cancelId = id">Cancel class</button>
+                    </div>
+                }
             }
             else
             {
@@ -100,10 +135,56 @@
     }
 </div>
 
+@if (past.Count > 0)
+{
+    <h3 class="cl-past-title">Past classes</h3>
+    <div class="card2 cl-past">
+        @foreach (var p in past)
+        {
+            var c = p.Session;
+            <div class="cl-past-row">
+                <div class="cl-past-when"><b>@c.StartTime.ToLocalTime().ToString("d MMM")</b><small>@c.StartTime.ToLocalTime().ToString("ddd HH:mm")</small></div>
+                <div class="cl-past-what"><b>@c.Title</b><small>@c.TopicTitle · @c.TeacherName</small></div>
+                @if (Service.IsStudent)
+                {
+                    @if (p.Attended) { <span class="pill green">Attended · @p.Minutes min</span> }
+                    else { <span class="pill red">Missed</span> }
+                }
+                else
+                {
+                    <a class="btn-line" href="/classes/attendance/@c.Id">Attendance</a>
+                }
+            </div>
+        }
+    </div>
+}
+
 @code {
     List<LiveSession> classes = new();
+    List<PastClassRow> past = new();
     List<Topic> topics = new();
     ClassForm form = new();
+    ClassForm editForm = new();
+    int editId, cancelId;
+
+    void StartEdit(LiveSession c)
+    {
+        editId = c.Id;
+        cancelId = 0;
+        editForm = new ClassForm { TopicId = c.TopicId, Title = c.Title, Start = c.StartTime.ToLocalTime(), Capacity = c.Capacity };
+    }
+
+    async Task SaveEditAsync()
+    {
+        await Report(await Service.UpdateClassAsync(editId, editForm), "Class updated. Booked students were told.");
+        if (messageOk) editId = 0;
+    }
+
+    async Task CancelClassAsync(int id)
+    {
+        cancelId = 0;
+        await Report(await Service.CancelClassAsync(id), "Class cancelled. Booked students were told.");
+    }
     string message = "";
     bool messageOk;
 
@@ -118,8 +199,11 @@
 
     void OnUserChanged() => InvokeAsync(async () => { await LoadAsync(); StateHasChanged(); });
 
-    async Task LoadAsync() =>
+    async Task LoadAsync()
+    {
         classes = (await Service.GetClassesAsync()).Where(c => c.StartTime > DateTime.UtcNow.AddHours(-2)).OrderBy(c => c.StartTime).ToList();
+        past = await Service.GetPastClassesAsync();
+    }
 
     async Task Report(string error, string ok)
     {
@@ -138,5 +222,18 @@
 
     void Join(int id) => Nav.NavigateTo("/classes/room/" + id);
 
-    public void Dispose() => Service.Changed -= OnUserChanged;
+    // check every few seconds, so the Join button appears as soon as the teacher starts the class
+    System.Threading.Timer? refresh;
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+            refresh = new System.Threading.Timer(_ => InvokeAsync(async () => { await LoadAsync(); StateHasChanged(); }), null, 8000, 8000);
+    }
+
+    public void Dispose()
+    {
+        Service.Changed -= OnUserChanged;
+        refresh?.Dispose();
+    }
 }

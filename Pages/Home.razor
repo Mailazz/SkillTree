@@ -1,0 +1,408 @@
+@page "/"
+@implements IDisposable
+@inject SkillTreeService Service
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<PageTitle>SkillTree · Home</PageTitle>
+
+<div class="hm">
+
+    <section class="hh">
+        <h1 class="hh-hi">@greeting, <span>@FirstName<svg viewBox="0 0 140 10" preserveAspectRatio="none" stroke-width="5"><path d="M3 7C40 2 95 3 137 6"/></svg></span></h1>
+
+        <div class="hh-stage">
+        <div class="hh-card">
+            <div class="hh-bg"></div>
+            <div class="hh-scene" aria-hidden="true">
+                <div class="hh-code">
+                    <div class="hh-code-bar"><i></i><i></i><i></i><span>Student.cs</span></div>
+                    <pre class="hh-typer"></pre>
+                </div>
+                <img class="hh-books" src="/img/hero-books.webp" alt="" />
+                <svg class="hh-leaf l1" viewBox="0 0 36 34"><path d="M2 30C3 12 14 3 35 1c0 18-9 29-33 29z"/></svg>
+                <svg class="hh-leaf l2" viewBox="0 0 36 34"><path d="M2 30C3 12 14 3 35 1c0 18-9 29-33 29z"/></svg>
+                <svg class="hh-leaf l3" viewBox="0 0 36 34"><path d="M2 30C3 12 14 3 35 1c0 18-9 29-33 29z"/></svg>
+            </div>
+            <div class="hh-txt">
+                @if (Service.IsStudent)
+                {
+                    @if (focus != null)
+                    {
+                        <h2 class="hh-title">@focus.Title</h2>
+                        @if (focus.Subtitle != "")
+                        {
+                            <p class="hh-sub">@focus.Subtitle</p>
+                        }
+                        <div class="hh-meta">
+                            <span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>@focus.EstimatedHours h</span>
+                            <span><svg viewBox="0 0 24 24"><path d="M4 5h6a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h6z"/></svg>Topic @(topics.IndexOf(focus) + 1) of @topics.Count</span>
+                        </div>
+                        <div class="hh-prog">
+                            <div class="hh-bar" role="progressbar" aria-valuenow="@focusPercent" aria-valuemin="0" aria-valuemax="100"><i style="width:@(focusPercent)%"></i></div>
+                            <b>@focusPercent%</b>
+                        </div>
+                        <a class="hh-go" href="/topic/@focus.Id">@(focusState == "inprogress" ? "Continue" : "Start") <svg viewBox="0 0 28 20" stroke-width="2.8"><path d="M3 10h21M16 2l8 8-8 8"/></svg></a>
+                    }
+                    else
+                    {
+                        <h2 class="hh-title">@(topics.Count == 0 ? "No topics yet" : "Every topic is grown")</h2>
+                        <p class="hh-sub">@(topics.Count == 0 ? "Your teacher has not added topics yet." : "You completed the whole learning path. Great work.")</p>
+                        <a class="hh-go" href="/map">Open learning path <svg viewBox="0 0 28 20" stroke-width="2.8"><path d="M3 10h21M16 2l8 8-8 8"/></svg></a>
+                    }
+                }
+                else
+                {
+                    <h2 class="hh-title">@(Service.IsSuperAdmin ? "Manage the whole platform" : "Teach and follow your class")</h2>
+                    <p class="hh-sub">@(Service.IsSuperAdmin ? "Users, roles, topics and online classes in one place." : "Upload study material, run live classes and see who needs help.")</p>
+                    <div class="hh-btns">
+                        @if (Service.Can("Reports.ViewOwn") || Service.Can("Reports.ViewAll"))
+                        {
+                            <a class="hh-go" href="/teacher/dashboard">Open dashboard <svg viewBox="0 0 28 20" stroke-width="2.8"><path d="M3 10h21M16 2l8 8-8 8"/></svg></a>
+                        }
+                        @if (Service.IsSuperAdmin)
+                        {
+                            <a class="hh-go ghost" href="/admin/users">Users and roles <svg viewBox="0 0 28 20" stroke-width="2.8"><path d="M3 10h21M16 2l8 8-8 8"/></svg></a>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+        </div>
+    </section>
+
+    @if (Service.IsStudent)
+    {
+        <section class="hm-sec" style="padding-top:0" id="path">
+            <div class="hm-kick rv">Your path</div>
+            <h2 class="hm-sh rv">@PathHeading</h2>
+            <div class="hm-card hm-path rv">
+                @for (int row = 0; row * 6 < topics.Count; row++)
+                {
+                    var rowTopics = topics.Skip(row * 6).Take(6).ToList();
+                    bool lastRow = (row + 1) * 6 >= topics.Count;
+                    string trailStyle = lastRow && rowTopics.Count < 6 ? "--tr:calc(100% / 6 * " + (6 - rowTopics.Count) + " + 100% / 12)" : "";
+                    <div class="hm-trail @(lastRow ? "last" : "")" style="@trailStyle">
+                        @for (int k = 0; k < rowTopics.Count; k++)
+                        {
+                            Topic t = rowTopics[k];
+                            string st = StateOf(t.Id);
+                            int number = row * 6 + k + 1;
+                            bool isCurrent = focus != null && t.Id == focus.Id;
+                            string rot = ((number * 5 % 7) - 3) + "deg";
+                            string css = st == "completed" ? "done" : isCurrent ? "cur" : st == "locked" ? "lock" : "nxt";
+                            if (st == "locked")
+                            {
+                                <div class="nd @css" style="--r:@rot">
+                                    <span class="nsq"><svg viewBox="0 0 24 24" class="ic" style="stroke:#a39d8b;width:18px;height:18px"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span>
+                                    <em>@t.Title</em>
+                                </div>
+                            }
+                            else
+                            {
+                                <a class="nd @css" href="/topic/@t.Id" style="--r:@rot">
+                                    @if (isCurrent) { <span class="here">You are here</span> }
+                                    <span class="nsq">
+                                        @if (st == "completed")
+                                        {
+                                            <svg viewBox="0 0 24 24" class="ic" style="stroke:#fff;stroke-width:3"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+                                        }
+                                        else
+                                        {
+                                            @number
+                                        }
+                                    </span>
+                                    <em>@t.Title</em>
+                                </a>
+                            }
+                        }
+                    </div>
+                }
+                <div class="hm-legend">
+                    <span><i class="lg done"></i>Done</span>
+                    <span><i class="lg cur"></i>You are here</span>
+                    <span><i class="lg nxt"></i>Open</span>
+                    <span><i class="lg lock"></i>Locked</span>
+                </div>
+            </div>
+        </section>
+
+        <section class="hm-sec">
+            <div class="hm-kick rv">Today</div>
+            <h2 class="hm-sh rv">Small steps, <em>every day.</em></h2>
+            <div class="hm-two">
+                <div class="hm-card hm-box rv">
+                    <h3>Your progress<a href="/achievements">All stats</a></h3>
+                    <div class="hm-ringhead">
+                        <svg class="hm-ring" viewBox="0 0 80 80" style="--dash:@((overall * 214 / 100))">
+                            <g transform="rotate(-90 40 40)">
+                                <circle class="bgc" cx="40" cy="40" r="34" fill="none" stroke-width="9"/>
+                                <circle class="arc" cx="40" cy="40" r="34" fill="none" stroke-width="9"/>
+                            </g>
+                            <text x="40" y="46" text-anchor="middle" font-size="17" font-weight="800" fill="#14372a">@overall%</text>
+                        </svg>
+                        <div><b>Level @stats.Level</b><span>@(stats.Level * 500 - stats.Xp) XP to level @(stats.Level + 1)</span></div>
+                    </div>
+                    <div class="hm-kv">Total XP<em>@stats.Xp.ToString("N0") XP</em></div>
+                    <div class="hm-kv">Day streak<em>@stats.Streak days</em></div>
+                    <div class="hm-kv">Topics completed<em>@stats.Completed of @topics.Count</em></div>
+                    <a class="hm-help" style="margin-top:22px" href="/classes">
+                        <svg class="ic" style="width:18px;height:18px" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg>Stuck on a topic?<b>Join a live class</b>
+                    </a>
+                </div>
+
+                <div class="hm-card hm-box rv" style="--d:.12s">
+                    <h3>Leaderboard<a href="/leaderboard">View all</a></h3>
+                    @foreach (var r in board)
+                    {
+                        bool me = r.Row.Name == Service.Current.Name;
+                        <div class="hm-row @(me ? "you" : "")">
+                            <span class="hm-rk">@r.Rank</span>
+                            <span class="hm-av" style="background:@(me ? "#14372a" : Colour(r.Rank))">@(r.Row.Name.Length > 0 ? r.Row.Name[..1] : "?")</span>
+                            @(me ? "You" : r.Row.Name)
+                            <span class="xpv">@r.Row.Xp.ToString("N0") XP</span>
+                        </div>
+                    }
+                    <div class="hm-gap">
+                        @if (ahead != null)
+                        {
+                            <p><b>@(ahead.Xp - stats.Xp + 1) XP</b> behind @ahead.Name. A quiz or two and you pass them.</p>
+                            <div class="hm-bar"><i class="hm-fill" style="--w:@(Math.Min(100, ahead.Xp == 0 ? 0 : stats.Xp * 100 / ahead.Xp))%"></i></div>
+                        }
+                        else
+                        {
+                            <p><b>You are first.</b> Keep going and stay on top.</p>
+                            <div class="hm-bar"><i class="hm-fill" style="--w:100%"></i></div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </section>
+    }
+
+    @if (Service.IsStudent && dueSoon.Count > 0)
+    {
+        <section class="hm-sec" style="padding-bottom:0">
+            <div class="hm-kick rv">Assignments</div>
+            <h2 class="hm-sh rv">Hand it in <em>on time.</em></h2>
+            <div class="as-grid rv">
+                @foreach (var r in dueSoon)
+                {
+                    var a = r.Assignment;
+                    <a class="as-card todo" href="/assignments/@a.Id">
+                        <div class="as-top">
+                            <span class="pill brand">@a.TopicTitle</span>
+                            @if (a.IsOpen) { <span class="pill amber">To do</span> } else { <span class="pill red">Overdue</span> }
+                        </div>
+                        <h3>@a.Title</h3>
+                        <div class="as-due @(a.IsOpen ? "" : "late")"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>@a.DueAt.ToLocalTime().ToString("ddd d MMM, HH:mm") · @SkillTreeService.DueIn(a.DueAt)</div>
+                        <div class="as-foot"><span>@a.MaxMarks marks</span>@if (a.BlockClaude) { <span class="as-lock">Claude off</span> }</div>
+                    </a>
+                }
+            </div>
+        </section>
+    }
+
+    <section class="hm-sec" style="@(Service.IsStudent ? "" : "padding-top:0")">
+        <div class="hm-kick rv">Coming up</div>
+        <h2 class="hm-sh rv">@(Service.IsStudent ? "Your next " : "The next ")<em>live class.</em></h2>
+
+        @if (nextClass != null)
+        {
+            <div class="hm-card hm-ticket rv">
+                <div class="hm-stub">
+                    <small>@nextClass.StartTime.ToLocalTime().ToString("ddd")</small>
+                    <b>@nextClass.StartTime.ToLocalTime().Day</b>
+                    <span>@nextClass.StartTime.ToLocalTime().ToString("MMM")</span>
+                </div>
+                <div class="hm-tk">
+                    <div class="l">
+                        <h3>@nextClass.Title</h3>
+                        <div class="who">with @nextClass.TeacherName · @nextClass.StartTime.ToLocalTime().ToString("h:mm tt")</div>
+                        <div class="hm-tags"><span>Video call</span>@if (nextClass.TopicTitle != "") { <span>@nextClass.TopicTitle</span> }</div>
+                    </div>
+                    <div class="r">
+                        <div class="hm-seats"><span>Seats taken</span><span>@nextClass.Taken / @nextClass.Capacity</span></div>
+                        <div class="hm-bar"><i class="hm-fill" style="--w:@(nextClass.Capacity == 0 ? 0 : nextClass.Taken * 100 / nextClass.Capacity)%"></i></div>
+
+                        @if (Service.IsStudent && nextClass.MyStatus == "" && !nextClass.IsFull)
+                        {
+                            <button type="button" class="hm-book" @onclick="BookNext">Book my seat</button>
+                        }
+                        else if (Service.IsStudent && nextClass.MyStatus != "" && Service.CanJoin(nextClass))
+                        {
+                            <a class="hm-book alt" href="/classes/room/@nextClass.Id">Join class now</a>
+                        }
+                        else if (Service.IsStudent && nextClass.MyStatus != "")
+                        {
+                            <button type="button" class="hm-book alt" disabled>Seat booked ✓</button>
+                        }
+                        else if (Service.IsStudent)
+                        {
+                            <button type="button" class="hm-book" disabled>Class full</button>
+                        }
+                        else
+                        {
+                            <a class="hm-book" href="/classes">Open classes</a>
+                        }
+                        @if (bookError != "") { <div class="alert-soft bad" style="margin-top:10px">@bookError</div> }
+                    </div>
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="hm-card hm-box rv">
+                <h3>No live class is planned yet</h3>
+                <p class="muted" style="margin:0">@(Service.IsStudent ? "When a teacher plans a class it shows up here and you can book your seat." : "Plan your first class and it shows up here.")</p>
+                <a class="hm-help" style="margin-top:18px;width:fit-content" href="/classes">Online classes<b>Open</b></a>
+            </div>
+        }
+    </section>
+
+    @if (Service.IsStudent)
+    {
+        <section class="hm-sec">
+            <div class="hm-kick rv">Achievements</div>
+            <h2 class="hm-sh rv">Badges you can <em>collect.</em></h2>
+            <div class="hm-bds">
+                @foreach (var b in badges)
+                {
+                    <div class="hm-bd rv @(b.On ? "on" : "")">
+                        <span class="hm-bi"><svg viewBox="0 0 24 24" class="ic" style="width:26px;height:26px">@((MarkupString)b.Icon)</svg></span>
+                        <b>@b.Name</b><small>@b.Text</small>
+                    </div>
+                }
+            </div>
+        </section>
+
+        <section class="hm-end rv">
+            <q>Every big tree started as <em>one small square.</em></q>
+            @if (focus != null)
+            {
+                <a class="hm-go" href="/topic/@focus.Id">Continue @focus.Title →</a>
+            }
+            else
+            {
+                <a class="hm-go" href="/map">Open learning path →</a>
+            }
+        </section>
+    }
+
+    <div class="hm-foot">SkillTree · Visual Programming · Air University</div>
+</div>
+
+@code {
+    record Slot(int X, int Y, int S, int R);
+    record BoardRow(int Rank, LeaderRow Row);
+    record Badge(string Name, string Text, bool On, string Icon);
+
+    static readonly Slot[] slots =
+    {
+        new(35, 89, 30, -5), new(145, 79, 30, 4), new(63, 37, 30, -3), new(119, 35, 30, 6), new(92, 17, 26, -4),
+        new(17, 123, 26, 3), new(169, 117, 26, -6), new(50, 68, 24, 5), new(139, 59, 22, -2), new(82, 68, 20, 4), new(115, 76, 20, -3)
+    };
+
+    string greeting = DateTime.Now.Hour < 12 ? "Good morning" : DateTime.Now.Hour < 17 ? "Good afternoon" : "Good evening";
+    string bookError = "";
+    List<Topic> topics = new();
+    Dictionary<int, string> states = new();
+    StudentStats stats = new();
+    int overall;
+    Topic? focus;
+    string focusState = "";
+    int focusPercent;
+    List<BoardRow> board = new();
+    LeaderRow? ahead;
+    LiveSession? nextClass;
+    List<Badge> badges = new();
+
+    string FirstName
+    {
+        get
+        {
+            string name = Service.Current.Name.Trim();
+            int space = name.IndexOf(' ');
+            return space > 0 ? name[..space] : name;
+        }
+    }
+
+    string PathHeading
+    {
+        get
+        {
+            int left = topics.Count - stats.Completed;
+            if (topics.Count == 0) return "Your tree will grow here.";
+            if (left <= 0) return "Your tree is fully grown.";
+            return left + (left == 1 ? " more topic" : " more topics") + " and your tree is fully grown.";
+        }
+    }
+
+    string StateOf(int id) => states.GetValueOrDefault(id, "locked");
+    List<AssignmentRow> dueSoon = new();
+
+    static string Colour(int rank) => new[] { "#7f9a4e", "#b0894a", "#4f7d6a", "#a8664a", "#6b7f99" }[rank % 5];
+
+    protected override async Task OnInitializedAsync()
+    {
+        Service.Changed += OnUserChanged;
+        await Service.StartAsync();
+        await LoadAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            greeting = await JS.InvokeAsync<string>("stShell.greeting");
+            StateHasChanged();
+        }
+        // sections such as badges appear after the data loads, so they are revealed after every render
+        await JS.InvokeVoidAsync("stShell.reveal");
+    }
+
+    async Task LoadAsync()
+    {
+        List<LiveSession> classes = await Service.GetClassesAsync();
+        nextClass = classes.Where(c => c.StartTime > DateTime.UtcNow.AddHours(-2)).OrderBy(c => c.StartTime).FirstOrDefault();
+
+        if (!Service.IsStudent) return;
+
+        dueSoon = (await Service.GetMyAssignmentsAsync()).Where(r => r.State == "todo").Take(3).ToList();
+        topics = await Service.GetTopicsAsync();
+        states = await Service.GetStatesAsync(Service.Current.Id);
+        stats = await Service.GetStatsAsync(Service.Current.Id);
+        overall = await Service.GetOverallPercentAsync(Service.Current.Id);
+
+        focus = topics.FirstOrDefault(t => StateOf(t.Id) == "inprogress") ?? topics.FirstOrDefault(t => StateOf(t.Id) == "nextup");
+        focusState = focus == null ? "" : StateOf(focus.Id);
+        focusPercent = focus == null ? 0 : await Service.GetPercentAsync(Service.Current.Id, focus.Id);
+
+        List<LeaderRow> rows = await Service.GetLeaderboardAsync();
+        int myIndex = rows.FindIndex(r => r.Name == Service.Current.Name);
+        int from = myIndex < 0 ? 0 : Math.Max(0, Math.Min(myIndex - 2, rows.Count - 5));
+        board = rows.Skip(from).Take(5).Select((r, i) => new BoardRow(from + i + 1, r)).ToList();
+        ahead = myIndex > 0 ? rows[myIndex - 1] : null;
+
+        int total = topics.Count;
+        badges = new List<Badge>
+        {
+            new("First Leaf", "Finish your first topic", stats.Completed >= 1, "<path d=\"M4 20C4 10 10 4 20 4c0 10-6 16-16 16z\"/><path d=\"M4 20L13 11\"/>"),
+            new("Halfway There", "Finish half of the topics", total > 0 && stats.Completed * 2 >= total, "<path d=\"M12 3v18M5 9l7-6 7 6\"/>"),
+            new("Steady Flame", "Learn 3 days in a row", stats.Streak >= 3, "<path d=\"M12 2c1 4-3 5-3 9a3 3 0 0 0 6 0c0-1-.4-1.8-1-2.6C16.6 9.6 19 11.5 19 15a7 7 0 0 1-14 0c0-6 5-7 7-13z\"/>"),
+            new("Level Up", "Reach level 2", stats.Level >= 2, "<path d=\"M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z\"/>"),
+            new("Full Tree", "Complete every topic", total > 0 && stats.Completed >= total, "<path d=\"M12 21v-8M12 13c-4 0-6-3-6-6 4 0 6 2 6 6zM12 13c4 0 6-3 6-6-4 0-6 2-6 6z\"/>")
+        };
+    }
+
+    async Task BookNext()
+    {
+        if (nextClass == null) return;
+        bookError = await Service.BookSeatAsync(nextClass.Id);
+        await LoadAsync();
+    }
+
+    void OnUserChanged() => InvokeAsync(async () => { await LoadAsync(); StateHasChanged(); });
+
+    public void Dispose() => Service.Changed -= OnUserChanged;
+}

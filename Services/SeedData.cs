@@ -2,11 +2,8 @@ using SkillTree.Models;
 
 namespace SkillTree.Services;
 
-// Data written into the database on the first run:
-// the Super Admin account and the 12 topics (PDF pages and a 5 question quiz each).
 public static class SeedData
 {
-    // login of the Super Admin
     public const string AdminEmail = "admin@gmail.com";
     public const string AdminPassword = "123456";
 
@@ -14,20 +11,15 @@ public static class SeedData
     {
         await db.AddPathAsync(1, "Visual Programming (CS-382L)", "Master C#, Blazor, ADO.NET and EF Core through sequential unlocks.");
 
-        // the only account at the start: the Super Admin. Teachers are added by the admin, students register themselves.
         await db.AddUserAsync(1, "System Admin", AdminEmail, "Super Admin", AdminPassword);
 
         await SeedTopics(db);
+        await SeedQuestionBank(db);
 
-        // optional material of Blazor Fundamentals (not required to finish the topic)
         await db.AddMaterialAsync(3, "Blazor crash course", "Video", "Video - 25 min - optional", false);
         await db.AddMaterialAsync(3, "Blazor: A Beginner's Guide", "Book", "Book - Chapters 1 to 3 - optional", false);
     }
 
-    // ---------------------------------------------------------------- topics, material and quiz questions
-    // AddTopic(db, id, title, week, description, "ids of the topics it needs, with commas")
-    // AddPage(db, topicId, pageNumber, heading, text)
-    // AddQuestion(db, topicId, question, option1, option2, option3, option4, number of the right option 0-3)
     private static async Task SeedTopics(Database db)
     {
         await AddTopic(db, 1, "C# OOP Basics", "Week 1", "Classes, objects, encapsulation, inheritance and polymorphism.", "");
@@ -151,7 +143,6 @@ public static class SeedData
         await AddQuestion(db, 12, "How should passwords be stored?", "As plain text", "Encrypted with a key in the code", "As hashes", "In the URL", 2);
     }
 
-    // short line under the title on the map, and the estimated hours
     private static readonly Dictionary<int, (string Subtitle, int Hours)> Extra = new()
     {
         { 1, ("Classes, Objects, Inheritance", 3) },
@@ -187,8 +178,96 @@ public static class SeedData
         }
         await db.AddTopicAsync(topic);
 
-        // every topic has one PDF that must be read to the end
         await db.AddMaterialAsync(id, week + " lab handout", "PDF", "PDF - must read to the end", true);
+    }
+
+    // More questions for every topic. Each quiz attempt picks 5 random questions from the whole bank.
+    private static async Task SeedQuestionBank(Database db)
+    {
+        await AddQuestion(db, 1, "What is encapsulation?", "Hiding internal data and exposing safe members", "Inheriting from two classes", "Writing all code in one file", "Using only static methods", 0);
+        await AddQuestion(db, 1, "Which access modifier makes a member visible only inside its own class?", "public", "internal", "private", "protected", 2);
+        await AddQuestion(db, 1, "What is a constructor?", "A method that deletes an object", "A special method that runs when an object is created", "A static field", "An interface member", 1);
+        await AddQuestion(db, 1, "What does the 'abstract' keyword on a class mean?", "It cannot be compiled", "It has no methods", "It is sealed", "It cannot be instantiated directly", 3);
+        await AddQuestion(db, 1, "Polymorphism means...", "One call can run different code depending on the real object", "A class has many fields", "Methods have long names", "Objects cannot change", 0);
+        await AddQuestion(db, 1, "Which keyword calls the constructor of the base class?", "this", "base", "super", "parent", 1);
+        await AddQuestion(db, 1, "Which is a value type in C#?", "string", "class", "int", "object", 2);
+        await AddQuestion(db, 2, "Which CSS property changes the text colour?", "font-color", "text-style", "colour", "color", 3);
+        await AddQuestion(db, 2, "What does the 'padding' property set?", "Space inside the border, around the content", "Space outside the border", "The border width", "The font size", 0);
+        await AddQuestion(db, 2, "Which HTML element is the largest heading?", "<head>", "<h1>", "<h6>", "<header>", 1);
+        await AddQuestion(db, 2, "Which Bootstrap class makes a fixed-width centred wrapper?", "row", "col", "container", "wrapper", 2);
+        await AddQuestion(db, 2, "Which unit is relative to the font size of the root element?", "px", "rem", "cm", "pt", 1);
+        await AddQuestion(db, 2, "Which HTML attribute gives alternative text for an image?", "title", "src", "alt", "href", 2);
+        await AddQuestion(db, 2, "What does display: flex do?", "Hides the element", "Lays out the children in a flexible row or column", "Makes text bold", "Adds a shadow", 1);
+        await AddQuestion(db, 3, "Where does the C# logic of a Razor component usually go?", "In an @code block", "In a <script> tag", "In App.razor only", "In a CSS file", 0);
+        await AddQuestion(db, 3, "Which method runs when a component is first initialized?", "Main", "OnInitialized / OnInitializedAsync", "Dispose", "Render", 1);
+        await AddQuestion(db, 3, "Which directive connects a button click to a C# method?", "@click", "onclick()", "@onclick", "@bind", 2);
+        await AddQuestion(db, 3, "What does StateHasChanged() do?", "Saves to the database", "Reloads the browser", "Tells Blazor to re-render the component", "Deletes the state", 2);
+        await AddQuestion(db, 3, "In Blazor Server, where does the C# component code run?", "On the server, with updates sent over SignalR", "Only in the browser", "In the database", "In a PDF", 0);
+        await AddQuestion(db, 3, "How do you use a component named TopicBox on a page?", "@TopicBox", "<TopicBox />", "include TopicBox", "TopicBox()", 1);
+        await AddQuestion(db, 3, "What does @inject do?", "Adds CSS", "Gets a service from dependency injection", "Creates a database", "Defines a route", 1);
+        await AddQuestion(db, 4, "Which component builds a form with validation in Blazor?", "<form>", "<EditForm>", "<InputForm>", "<ValidForm>", 1);
+        await AddQuestion(db, 4, "Which attribute makes a model property required?", "[Key]", "[Required]", "[Range]", "[Inject]", 1);
+        await AddQuestion(db, 4, "Which attribute limits a number to a range?", "[Range]", "[StringLength]", "[Required]", "[MaxLength]", 0);
+        await AddQuestion(db, 4, "Which component shows all validation errors of a form?", "<ValidationSummary />", "<ErrorList />", "<InputText />", "<FormErrors />", 0);
+        await AddQuestion(db, 4, "Which event of EditForm runs only when the data is valid?", "OnSubmit", "OnInvalidSubmit", "OnValidSubmit", "OnChange", 2);
+        await AddQuestion(db, 4, "Which input component binds to a string property?", "<InputNumber>", "<InputDate>", "<InputCheckbox>", "<InputText>", 3);
+        await AddQuestion(db, 4, "What is the main job of DataAnnotationsValidator?", "Styling the form", "Checking the data annotation rules of the model", "Saving to the database", "Routing", 1);
+        await AddQuestion(db, 5, "Which component defines the layout around every page?", "MainLayout", "Program", "NavMenu only", "_Imports", 0);
+        await AddQuestion(db, 5, "Which directive sets a layout for one page?", "@page", "@layout", "@using", "@inherits", 1);
+        await AddQuestion(db, 5, "Which service is used to navigate in C#?", "HttpClient", "NavigationManager", "IJSRuntime", "ILogger", 1);
+        await AddQuestion(db, 5, "What does the Router component in App.razor do?", "Sends emails", "Finds the component for the current URL", "Stores passwords", "Draws the layout", 1);
+        await AddQuestion(db, 5, "What does the NotFound section of the Router show?", "The home page", "Content when no page matches the URL", "A login page", "The error log", 1);
+        await AddQuestion(db, 5, "How can one page have two URLs?", "It cannot", "Use two @page directives", "Use @route twice in CSS", "Copy the file", 1);
+        await AddQuestion(db, 5, "Which attribute marks a property that comes from the URL route?", "[Inject]", "[Parameter]", "[Route]", "[Bind]", 1);
+        await AddQuestion(db, 6, "Which object opens a connection to a PostgreSQL database in ADO.NET?", "NpgsqlConnection", "SqlReader", "DbSet", "HttpClient", 0);
+        await AddQuestion(db, 6, "Which method reads many rows from a SELECT?", "ExecuteNonQuery", "ExecuteScalar", "ExecuteReader", "SaveChanges", 2);
+        await AddQuestion(db, 6, "What is SQL injection?", "A fast way to insert rows", "Running attacker text as SQL because input was glued into the command", "A type of index", "A backup method", 1);
+        await AddQuestion(db, 6, "What does reader.Read() return?", "The number of rows", "true while there is another row", "A list of strings", "The connection string", 1);
+        await AddQuestion(db, 6, "Why should a connection be closed after use?", "To free the connection for others", "To delete the table", "To compile faster", "It must stay open forever", 0);
+        await AddQuestion(db, 6, "Which SQL command changes existing rows?", "INSERT", "SELECT", "UPDATE", "CREATE", 2);
+        await AddQuestion(db, 6, "What does a transaction guarantee?", "Faster queries", "All steps succeed together or none of them do", "Smaller tables", "Prettier output", 1);
+        await AddQuestion(db, 7, "What does the O in SOLID stand for?", "Open/Closed principle", "Object principle", "Override principle", "Order principle", 0);
+        await AddQuestion(db, 7, "The Liskov Substitution principle says...", "Use many interfaces", "A derived class must be usable wherever its base class is expected", "Never inherit", "Avoid static", 1);
+        await AddQuestion(db, 7, "Interface Segregation means...", "One huge interface for everything", "Several small, focused interfaces", "No interfaces", "Interfaces must be sealed", 1);
+        await AddQuestion(db, 7, "Which lifetime creates one service instance per user connection or request?", "Singleton", "Transient", "Scoped", "Static", 2);
+        await AddQuestion(db, 7, "Which lifetime creates one instance for the whole app?", "Scoped", "Singleton", "Transient", "Request", 1);
+        await AddQuestion(db, 7, "What is the main benefit of dependency injection?", "Classes get what they need from outside, so they are loosely coupled and testable", "Code runs faster", "Fewer files", "No need for interfaces", 0);
+        await AddQuestion(db, 7, "Which lifetime creates a new instance every time it is asked for?", "Transient", "Scoped", "Singleton", "Global", 0);
+        await AddQuestion(db, 8, "What does Select() do?", "Filters items", "Projects each item into a new form", "Sorts items", "Counts items", 1);
+        await AddQuestion(db, 8, "Which method checks if at least one item matches?", "All()", "Any()", "Count()", "Single()", 1);
+        await AddQuestion(db, 8, "Which method gives the number of items?", "Length()", "Size()", "Count()", "Total()", 2);
+        await AddQuestion(db, 8, "What does Distinct() do?", "Removes duplicates", "Sorts items", "Reverses items", "Groups items", 0);
+        await AddQuestion(db, 8, "Which method skips the first N items?", "Take(n)", "Skip(n)", "Jump(n)", "After(n)", 1);
+        await AddQuestion(db, 8, "When does a LINQ query on a list actually run?", "When it is written", "When it is enumerated, for example with ToList()", "Never", "At compile time", 1);
+        await AddQuestion(db, 8, "Which method adds up numbers?", "Sum()", "Add()", "Plus()", "Total()", 0);
+        await AddQuestion(db, 9, "Which class represents a session with the database in EF Core?", "DbContext", "DbConnection", "SqlCommand", "EntitySet", 0);
+        await AddQuestion(db, 9, "Which command applies migrations to the database?", "dotnet ef database update", "dotnet ef run", "dotnet migrate", "dotnet ef save", 0);
+        await AddQuestion(db, 9, "What does the [Key] attribute mark?", "A foreign key", "The primary key", "A required field", "An index", 1);
+        await AddQuestion(db, 9, "How does EF Core find the primary key by convention?", "A property named Id or <ClassName>Id", "The first string property", "Any int property", "It needs SQL", 0);
+        await AddQuestion(db, 9, "Which method adds a new entity to be saved?", "Insert()", "Add()", "Push()", "Create()", 1);
+        await AddQuestion(db, 9, "Where do you configure keys and relationships with code?", "OnModelCreating", "Program.Main", "appsettings.json", "_Imports.razor", 0);
+        await AddQuestion(db, 9, "What happens to changes before SaveChangesAsync is called?", "They are only tracked in memory", "They are saved immediately", "They are lost", "They are emailed", 0);
+        await AddQuestion(db, 10, "Which method configures a 'one' side of a relationship?", "HasOne", "HasMany", "WithKey", "OneToOne", 0);
+        await AddQuestion(db, 10, "What does OnDelete(DeleteBehavior.Cascade) do?", "Deletes related rows when the parent row is deleted", "Blocks every delete", "Renames the table", "Copies the row", 0);
+        await AddQuestion(db, 10, "Which method loads related data after Include?", "ThenInclude", "AlsoInclude", "NextInclude", "IncludeMore", 0);
+        await AddQuestion(db, 10, "A composite key is...", "A key made of two or more columns", "A key with letters", "A foreign key", "A deleted key", 0);
+        await AddQuestion(db, 10, "What does HasIndex(...).IsUnique() do?", "Allows duplicates", "Makes sure no two rows have the same value", "Deletes the index", "Sorts the table", 1);
+        await AddQuestion(db, 10, "Student and Class with an Enrollment table in between is...", "One-to-one", "Many-to-many", "One-to-many", "No relationship", 1);
+        await AddQuestion(db, 10, "Lazy loading means...", "Related data is loaded only when the navigation property is used", "Nothing is loaded", "Everything loads at startup", "Data is loaded by the browser", 0);
+        await AddQuestion(db, 11, "Why do pages call a service instead of the DbContext directly?", "To keep data logic in one place and keep pages simple", "Pages cannot use C#", "Services are faster", "It is required by HTML", 0);
+        await AddQuestion(db, 11, "Which lifetime fits a DbContext in Blazor Server best?", "A new short-lived context per operation", "One singleton for the whole app", "A static field", "One per database table", 0);
+        await AddQuestion(db, 11, "How do you show a loading message while data loads?", "Check if the list is null or empty and render a message", "Use Thread.Sleep", "Reload the page", "Use a second database", 0);
+        await AddQuestion(db, 11, "What should happen when saving fails because of a validation rule?", "Show a clear message and keep the user's input", "Crash the app", "Delete the form", "Ignore it", 0);
+        await AddQuestion(db, 11, "Where should you check permissions for an action?", "In the service on the server", "Only by hiding the button", "In CSS", "In the browser console", 0);
+        await AddQuestion(db, 11, "Which method runs after the component has rendered (for JS calls)?", "OnAfterRenderAsync", "OnInitialized", "Dispose", "SetParameters", 0);
+        await AddQuestion(db, 11, "Why use async/await with EF Core in Blazor?", "The UI thread is not blocked while waiting for the database", "To use less memory", "It is required for CSS", "To skip validation", 0);
+        await AddQuestion(db, 12, "Which HTTP method creates a new resource?", "GET", "POST", "DELETE", "HEAD", 1);
+        await AddQuestion(db, 12, "Which status code means 'Not Found'?", "200", "401", "404", "500", 2);
+        await AddQuestion(db, 12, "Which status code means the user is not logged in?", "401", "201", "302", "404", 0);
+        await AddQuestion(db, 12, "Which attribute requires a logged-in user on an endpoint?", "[AllowAnonymous]", "[Authorize]", "[Route]", "[HttpGet]", 1);
+        await AddQuestion(db, 12, "What does HTTPS add to HTTP?", "Encryption of the traffic", "Faster pages", "Bigger images", "A database", 0);
+        await AddQuestion(db, 12, "Which HTTP method removes a resource?", "PUT", "DELETE", "GET", "PATCH", 1);
+        await AddQuestion(db, 12, "What is a claim in ASP.NET Core authentication?", "A piece of information about the user, such as their role", "A database table", "A CSS rule", "An HTTP method", 0);
     }
 
     private static async Task AddPage(Database db, int topicId, int pageNo, string heading, string body)

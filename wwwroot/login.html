@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Welcome to SkillTree · Log in</title>
+<link rel="icon" href="data:,">
+<style>
+  :root{
+    --bg:#f2f5e6;
+    --green:#3b8f4f;
+    --green-dark:#2f7a42;
+    --ink:#1f4a2e;
+    --muted:#5f665c;
+    --line:#e2ddcf;
+    --card:#fcfaf3;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:var(--bg);overflow:hidden}
+  body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
+
+  /* ---------- tree stage (background + trunk) ---------- */
+  .stage{position:fixed;left:0;top:0;width:1667px;height:856px;transform-origin:0 0;pointer-events:none}
+  .stage img{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .stage svg{position:absolute;inset:0;width:100%;height:100%;display:block;overflow:visible}
+
+  /* ---------- login card ---------- */
+  .card{
+    position:fixed;left:50%;top:0;width:432px;
+    transform-origin:top center;
+    background:var(--card);border-radius:24px;padding:30px 34px 28px;
+    box-shadow:0 22px 50px rgba(70,55,30,.20),0 2px 8px rgba(0,0,0,.06);
+    visibility:hidden;
+  }
+  .card.ready{visibility:visible}
+  h1{font-size:28px;font-weight:800;text-align:center;letter-spacing:-.3px;color:var(--ink);line-height:1.2}
+  .sub{font-size:14px;color:var(--muted);text-align:center;margin-top:6px}
+
+  .tabs{display:flex;gap:2px;background:#ece8da;border-radius:999px;padding:4px;margin-top:22px}
+  .tab{flex:1;border:0;background:transparent;font-family:inherit;font-weight:600;font-size:14px;line-height:1;color:#6d6f63;padding:11px 0;border-radius:999px;cursor:pointer;transition:.2s}
+  .tab:hover{color:var(--ink)}
+  .tab[aria-pressed="true"]{background:var(--green);color:#fff;box-shadow:0 2px 6px rgba(59,143,79,.35)}
+
+  label{display:block;font-size:13px;font-weight:700;color:var(--ink);margin:18px 0 7px}
+  .field{position:relative}
+  .field input{
+    width:100%;height:46px;border:1.5px solid var(--line);border-radius:14px;background:#fff;
+    font-family:inherit;font-weight:500;font-size:15px;color:#222;padding:0 44px 0 44px;outline:none;transition:.15s
+  }
+  .field input::placeholder{color:#9aa095}
+  .field input:focus{border-color:var(--green);box-shadow:0 0 0 4px rgba(59,143,79,.16)}
+  .field.invalid input{border-color:#c4493b;box-shadow:0 0 0 4px rgba(196,73,59,.12)}
+  .field .ico{position:absolute;left:15px;top:50%;transform:translateY(-50%);width:18px;height:18px;stroke:#8b9187;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+  .eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:36px;height:36px;border:0;background:transparent;border-radius:10px;cursor:pointer;display:grid;place-items:center}
+  .eye:hover{background:#f1eee3}
+  .eye svg{width:18px;height:18px;stroke:#8b9187;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+  .row{display:flex;justify-content:flex-end;margin-top:9px}
+  .forgot{font-size:12.5px;font-weight:600;color:var(--green-dark);text-decoration:none}
+  .forgot:hover{text-decoration:underline}
+
+  .msg{min-height:18px;margin-top:10px;font-size:13px;font-weight:600;color:#c4493b;text-align:center}
+  .msg.ok{color:var(--green-dark)}
+
+  .btn{
+    width:100%;height:48px;border:0;border-radius:14px;margin-top:4px;
+    background:linear-gradient(#45a05a,var(--green));color:#fff;font-family:inherit;font-weight:700;font-size:16px;cursor:pointer;
+    box-shadow:0 6px 14px rgba(59,143,79,.30);transition:.15s
+  }
+  .btn:hover{filter:brightness(1.05)}
+  .btn:active{transform:translateY(1px)}
+  .btn[disabled]{opacity:.75;cursor:wait}
+
+  .or{display:flex;align-items:center;gap:12px;margin:20px 0 14px;font-size:12.5px;color:var(--muted)}
+  .or:before,.or:after{content:"";flex:1;height:1px;background:var(--line)}
+
+  .social{display:flex;gap:12px}
+  .sbtn{flex:1;height:44px;border:1.5px solid var(--line);background:#fff;border-radius:14px;display:flex;align-items:center;justify-content:center;gap:9px;font-family:inherit;font-weight:600;font-size:14px;color:#26302a;cursor:pointer;transition:.15s}
+  .sbtn:hover{background:#faf8f1;border-color:#d4cfbd}
+  .sbtn svg{width:18px;height:18px}
+
+  .foot{text-align:center;font-size:14px;color:var(--muted);margin-top:18px}
+  .foot a{color:var(--green-dark);font-weight:800;text-decoration:none}
+  .foot a:hover{text-decoration:underline}
+  .foot[hidden]{display:none}
+  .sbtn{text-decoration:none}
+</style>
+</head>
+<body>
+<div class="stage" id="stage" aria-hidden="true">
+  <img alt="" src="/img/tree.webp">
+  <svg viewBox="0 0 1667 856" preserveAspectRatio="none">
+    <defs>
+      <linearGradient id="bark" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#6c4a31"/>
+        <stop offset=".5" stop-color="#80573a"/>
+        <stop offset="1" stop-color="#6c4a31"/>
+      </linearGradient>
+    </defs>
+    <path fill="url(#bark)" d="
+      M 803 200 L 802 650
+      C 802 705, 797 740, 780 772
+      C 757 812, 700 842, 610 870
+      L 1062 870
+      C 972 842, 915 812, 892 772
+      C 875 740, 870 705, 870 650
+      L 869 200 Z"/>
+    <g fill="none" stroke="#5f3f29" stroke-linecap="round" opacity=".35">
+      <path d="M 810 735 C 806 790, 788 830, 768 866" stroke-width="3"/>
+      <path d="M 862 735 C 866 790, 884 830, 904 866" stroke-width="3"/>
+      <path d="M 836 740 L 836 866" stroke-width="2.5" opacity=".6"/>
+    </g>
+  </svg>
+</div>
+
+<main class="card" id="card">
+  <h1>Welcome to SkillTree</h1>
+  <p class="sub">Log in to continue your learning path</p>
+
+  <div class="tabs" role="group" aria-label="Account type">
+    <button type="button" class="tab" data-role="student" aria-pressed="true">Student</button>
+    <button type="button" class="tab" data-role="teacher" aria-pressed="false">Teacher</button>
+    <button type="button" class="tab" data-role="admin" aria-pressed="false">Admin</button>
+  </div>
+
+  <form id="loginForm" method="post" action="/login/submit" novalidate>
+    <input type="hidden" name="Role" id="role" value="Student">
+    <label for="email">Email</label>
+    <div class="field" id="emailField">
+      <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M4 7.5l8 6 8-6"/></svg>
+      <input id="email" name="Email" type="email" autocomplete="username" placeholder="you@example.com" required>
+    </div>
+
+    <label for="password">Password</label>
+    <div class="field" id="passField">
+      <svg class="ico" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+      <input id="password" name="Password" type="password" autocomplete="current-password" placeholder="Password" required>
+      <button type="button" class="eye" id="eye" aria-label="Show password">
+        <svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+      </button>
+    </div>
+
+    <div class="row"><a class="forgot" href="/forgot" id="forgot">Forgot password?</a></div>
+    <p class="msg" id="msg" role="alert" aria-live="polite"></p>
+
+    <button class="btn" id="submit" type="submit">Log in</button>
+  </form>
+
+  <div class="or">or continue with</div>
+  <div class="social">
+    <a class="sbtn" id="google" href="/auth/google">
+      <svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z"/><path fill="#FBBC05" d="M10.5 28.7a14.5 14.5 0 0 1 0-9.4l-7.9-6.1a24 24 0 0 0 0 21.6l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.8 2.3-8.4 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>
+      Google
+    </a>
+    <a class="sbtn" id="facebook" href="/auth/facebook">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="#1877F2"/><path fill="#fff" d="M13.4 19.5v-6.6h2.2l.4-2.6h-2.6V8.7c0-.8.3-1.3 1.4-1.3h1.3V5.1c-.2 0-1-.1-1.9-.1-2 0-3.3 1.2-3.3 3.4v1.9H8.7v2.6h2.2v6.6z"/></svg>
+      Facebook
+    </a>
+  </div>
+
+  <p class="foot" id="foot">New student? <a href="/register" id="signup">Create an account</a></p>
+</main>
+
+<script>
+(function(){
+  var W = 1667, H = 856;
+  var CARD_W = 432, CARD_TOP = 152;
+  var stage = document.getElementById('stage');
+  var card  = document.getElementById('card');
+
+  function layout(){
+    var vw = window.innerWidth, vh = window.innerHeight;
+    var s  = vh / H;
+    var ox = (vw - W * s) / 2;
+    stage.style.transform = 'translate(' + ox + 'px,0) scale(' + s + ')';
+    var k = Math.min(s, (vw - 24) / CARD_W);
+    card.style.transform = 'translateX(-50%) scale(' + k + ')';
+    card.style.top = (CARD_TOP * s) + 'px';
+    card.classList.add('ready');
+  }
+  window.addEventListener('resize', layout);
+  layout();
+
+  var params = new URLSearchParams(window.location.search);
+  var msg = document.getElementById('msg');
+  function setMsg(t, ok){ msg.textContent = t || ''; msg.className = 'msg' + (ok ? ' ok' : ''); }
+  if(params.get('error')) setMsg(params.get('error'));
+
+  var pass = document.getElementById('password');
+  var eye  = document.getElementById('eye');
+  eye.addEventListener('click', function(){
+    var show = pass.type === 'password';
+    pass.type = show ? 'text' : 'password';
+    eye.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+  });
+
+  var email = document.getElementById('email');
+  var eF = document.getElementById('emailField'), pF = document.getElementById('passField');
+  [email, pass].forEach(function(i){
+    i.addEventListener('input', function(){ i.parentElement.classList.remove('invalid'); setMsg(''); });
+  });
+  if(params.get('email')) email.value = params.get('email');
+
+  var roleMap = { student: 'Student', teacher: 'Teacher', admin: 'Super Admin' };
+  var role = 'student';
+  var initial = (params.get('role') || '').toLowerCase();
+  if(initial === 'teacher') role = 'teacher';
+  if(initial === 'super admin' || initial === 'admin') role = 'admin';
+
+  var tabs = document.querySelectorAll('.tab');
+  var foot = document.getElementById('foot');
+  var socialParts = document.querySelectorAll('.or, .social');
+  var roleInput = document.getElementById('role');
+  function applyRole(){
+    tabs.forEach(function(x){ x.setAttribute('aria-pressed', x.dataset.role === role ? 'true' : 'false'); });
+    roleInput.value = roleMap[role];
+    foot.hidden = role !== 'student';
+    // Google and Facebook are only for students; teachers use the account the admin made for them
+    socialParts.forEach(function(el){ el.hidden = role !== 'student'; el.style.display = role === 'student' ? '' : 'none'; });
+  }
+  tabs.forEach(function(t){
+    t.addEventListener('click', function(){ role = t.dataset.role; applyRole(); });
+  });
+  applyRole();
+
+  var form = document.getElementById('loginForm');
+  var btn  = document.getElementById('submit');
+  form.addEventListener('submit', function(e){
+    var okEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim());
+    var okPass  = pass.value.length > 0;
+    eF.classList.toggle('invalid', !okEmail);
+    pF.classList.toggle('invalid', !okPass);
+    if(!okEmail){ e.preventDefault(); setMsg('Please enter a valid email address.'); email.focus(); return; }
+    if(!okPass){ e.preventDefault(); setMsg('Please enter your password.'); pass.focus(); return; }
+    btn.textContent = 'Logging in…';
+  });
+
+  /* old message: Forgot password now has its own page */ if (false) document.getElementById('forgot').addEventListener('click', function(e){
+    e.preventDefault();
+    setMsg('Ask the Super Admin to reset your password. They can set a new one from Users and roles, then you can change it on My profile.');
+  });
+})();
+</script>
+</body>
+</html>

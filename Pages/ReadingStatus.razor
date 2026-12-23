@@ -20,7 +20,7 @@ else
 
     <div class="card2">
         <table class="tbl">
-            <thead><tr><th>Student</th><th>Pages read</th><th>Marked as read</th><th>Quiz</th></tr></thead>
+            <thead><tr><th>Student</th><th>Lesson pages</th><th>Marked as read</th><th>Teacher files ticked</th><th>Quiz</th><th>Attempts</th></tr></thead>
             <tbody>
                 @foreach (var r in rows)
                 {
@@ -28,7 +28,9 @@ else
                         <td>@r.StudentName</td>
                         <td>@r.PagesRead / @r.PageCount</td>
                         <td>@if (r.ReadAt != null) { <span class="read">✓ @r.ReadAt.Value.ToLocalTime().ToString("d MMM")</span> } else { <span class="muted">—</span> }</td>
+                        <td>@if (r.ItemsTotal == 0) { <span class="muted">—</span> } else { <span class="@(r.ItemsRead >= r.ItemsTotal ? "read" : "")">@r.ItemsRead / @r.ItemsTotal</span> }</td>
                         <td class="@r.QuizClass">@r.QuizText</td>
+                        <td>@r.Attempts@if (r.Cancelled > 0) { <small class="muted"> (@r.Cancelled cancelled)</small> }</td>
                     </tr>
                 }
             </tbody>

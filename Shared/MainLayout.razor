@@ -2,56 +2,68 @@
 @implements IDisposable
 @inject SkillTreeService Service
 @inject NavigationManager Nav
+@inject IJSRuntime JS
 
 @if (Service.IsLoggedIn)
 {
-    <div class="app">
+    <div class="shell @(drawerOpen ? "open" : "")">
+        <div class="sp"><i id="spi"></i></div>
+        <div class="shade" @onclick="CloseDrawer"></div>
 
-        @* ===================== dark sidebar ===================== *@
-        <aside class="side">
-            <a class="side-brand" href="/map"><span class="side-logo">S</span> SkillTree</a>
+        <aside class="drawer" aria-label="Main menu">
+            <div class="dh">
+                <a class="wm" href="/" @onclick="CloseDrawer">
+                    <span class="wt">SkillTree</span>
+                    <svg class="leaf" viewBox="0 0 36 34" aria-hidden="true"><path fill="#6f8f45" d="M2 30C3 12 14 3 35 1c0 18-9 29-33 29z"/><path d="M1 33C8 22 17 15 27 9" stroke="#faf5ec" stroke-width="2" fill="none"/></svg>
+                </a>
+                <button type="button" class="dclose" aria-label="Close menu" @onclick="CloseDrawer">
+                    <svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                </button>
+            </div>
 
-            <nav class="side-nav">
-                <NavLink class="side-link" href="/map" Match="NavLinkMatch.All">Learning Path</NavLink>
-
+            <nav class="dnav" @onclick="CloseDrawer">
                 @if (Service.IsStudent)
                 {
-                    <NavLink class="side-link" href="/concepts">All Concepts</NavLink>
-                    <NavLink class="side-link" href="/achievements">Achievements</NavLink>
-                    <NavLink class="side-link" href="/leaderboard">Leaderboard</NavLink>
+                    <NavLink href="/" Match="NavLinkMatch.All"><svg class="ic" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/></svg>Home</NavLink>
+                }
+                <NavLink href="/map"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3v7"/><path d="M12 10c-3 0-6 1.5-6 5"/><path d="M12 10c3 0 6 1.5 6 5"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/><circle cx="12" cy="20" r="1.5"/></svg>Learning Path</NavLink>
+                <NavLink href="/concepts"><svg class="ic" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>All Concepts</NavLink>
+                @if (Service.IsStudent)
+                {
+                    <NavLink href="/achievements"><svg class="ic" viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4"/><path d="M12 13v4M9 20h6"/></svg>Achievements</NavLink>
+                    <NavLink href="/leaderboard"><svg class="ic" viewBox="0 0 24 24"><path d="M5 20V11M12 20V4M19 20v-6"/></svg>Leaderboard</NavLink>
                 }
                 @if (Service.Can("Reports.ViewOwn") || Service.Can("Reports.ViewAll"))
                 {
-                    <NavLink class="side-link" href="/teacher/dashboard">Dashboard</NavLink>
-                    <NavLink class="side-link" href="/teacher/reading">Reading status</NavLink>
+                    <NavLink href="/teacher/dashboard"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>Dashboard</NavLink>
+                    <NavLink href="/teacher/reading"><svg class="ic" viewBox="0 0 24 24"><path d="M4 5h6a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4z"/><path d="M20 5h-6a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h6z"/></svg>Reading status</NavLink>
+                }
+                @if (Service.Can("Quizzes.Manage"))
+                {
+                    <NavLink href="/questions"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01"/></svg>Question bank</NavLink>
+                }
+                @if (Service.Can("Doubts.Answer"))
+                {
+                    <NavLink href="/doubts"><svg class="ic" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg>Student questions</NavLink>
                 }
                 @if (Service.Can("Topics.Manage"))
                 {
-                    <NavLink class="side-link" href="/manage">Manage topics</NavLink>
+                    <NavLink href="/manage"><svg class="ic" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>Manage topics</NavLink>
                 }
                 @if (Service.Real.Role == "Super Admin")
                 {
-                    <NavLink class="side-link" href="/admin/users">Users and roles</NavLink>
+                    <NavLink href="/admin/users"><svg class="ic" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.3-5 6.5-5s5.7 1.5 6.5 5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 15c2 .6 3.2 2.2 3.5 5"/></svg>Users and roles</NavLink>
                 }
-                <NavLink class="side-link" href="/classes">Online classes</NavLink>
+                <NavLink href="/classes"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="3"/><path d="M16 10.5l5-3v9l-5-3"/></svg>Online classes</NavLink>
+                @if (Service.IsStudent || Service.Can("Assignments.Manage"))
+                {
+                    <NavLink href="/assignments"><svg class="ic" viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M9 3.5h6v3H9zM8.5 11l2 2 4-4M8.5 16.5h7"/></svg>Assignments</NavLink>
+                }
             </nav>
 
-            <div class="side-space"></div>
-
-            @if (Service.IsStudent)
-            {
-                <div class="side-progress">
-                    <small>Your progress</small>
-                    <strong>@overall%</strong>
-                    <span class="lvl">Level @stats.Level</span>
-                    <div class="side-bar"><div style="width:@(overall)%"></div></div>
-                </div>
-            }
-
-            @* View as: a teacher or the Super Admin can look at the app like another user *@
             @if (viewable.Count > 0)
             {
-                <div class="viewas">
+                <div class="dview">
                     <strong>View as</strong>
                     <p>@(Service.Real.Role == "Teacher" ? "See the app like one of your students (look only)." : "See the app like a teacher or a student.")</p>
                     <select value="@Service.Current.Id" @onchange="ViewAsChanged">
@@ -69,98 +81,305 @@
                 </div>
             }
 
-            <div class="side-user">
-                <span class="avatar">@Service.Real.Initials</span>
-                <div class="who">
-                    <strong>@Service.Real.Name</strong>
-                    <small>@Service.Real.Role</small>
+            <div class="dme">
+                <div class="r">
+                    @if (Service.Real.HasAvatar) { <img class="tb-avatar" src="/avatar/@Service.Real.Id?v=@Service.Real.Avatar" alt="" style="object-fit:cover" /> }
+                    else { <div class="tb-avatar">@Service.Real.Initials</div> }
+                    <div><b>@Service.Real.Name</b><small>@Service.Real.Role@(Service.IsStudent ? " · Level " + stats.Level : "")</small></div>
                 </div>
+                @if (Service.IsStudent)
+                {
+                    <div class="dbar"><i style="width:@(stats.Xp % 500 * 100 / 500)%"></i></div>
+                    <div class="dlv"><span>@stats.Xp.ToString("N0") XP</span><span>@((stats.Level * 500).ToString("N0")) XP</span></div>
+                }
             </div>
-            <form method="post" action="/logout"><button type="submit" class="side-logout">Log out</button></form>
+
+            <form method="post" action="/logout">
+                <button type="submit" class="dlogout">
+                    <svg class="ic" viewBox="0 0 24 24"><path d="M10 4H5v16h5"/><path d="M15 8l4 4-4 4M19 12H9"/></svg>Log out
+                </button>
+            </form>
         </aside>
 
-        @* ===================== content ===================== *@
-        <div class="content">
+        <header class="tb">
+            <div class="tb-left">
+                <button type="button" class="burger" aria-label="Open menu" aria-expanded="@(drawerOpen ? "true" : "false")" @onclick="OpenDrawer">
+                    <svg class="ic" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+                </button>
+            </div>
 
-            <header class="top">
-                <div>
-                    <h1>@path.Name</h1>
-                    <p>@path.Description</p>
-                </div>
+            <a class="wm" href="/">
+                <span class="wt">SkillTree</span>
+                <svg class="leaf" viewBox="0 0 36 34" aria-hidden="true"><path fill="#6f8f45" d="M2 30C3 12 14 3 35 1c0 18-9 29-33 29z"/><path d="M1 33C8 22 17 15 27 9" stroke="#faf5ec" stroke-width="2" fill="none"/></svg>
+            </a>
 
-                <div class="chips">
-                    <span class="chip green">Role: @Service.Current.Role</span>
-                    @if (Service.IsStudent)
+            <div class="tb-right">
+                <div class="tb-sw">
+                    <label class="tb-search">
+                        <svg class="ic" style="width:18px;height:18px;flex:none" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg>
+                        <input type="text" placeholder="Search topics, notes, PDFs…" aria-label="Search topics" autocomplete="off"
+                               value="@search" @oninput="SearchChanged" @onkeydown="SearchKey" @onfocus="() => searchOpen = true" @onblur="CloseSearch" />
+                    </label>
+                    @if (searchOpen && search.Trim() != "")
                     {
-                        <span class="chip amber">@stats.Streak day streak</span>
-                        <span class="chip blue">@stats.Xp.ToString("N0") XP</span>
+                        <div class="tb-results">
+                            @foreach (var t in results)
+                            {
+                                int topicId = t.Id;
+                                <a href="/topic/@topicId" @onmousedown="() => OpenResult(topicId)" @onmousedown:preventDefault="true">
+                                    <b>@t.Title</b>
+                                    <small>@t.WeekLabel · @t.Subtitle</small>
+                                </a>
+                            }
+                            @if (results.Count == 0)
+                            {
+                                <div class="none">No topic, note or PDF found for "@search.Trim()".</div>
+                            }
+                            else
+                            {
+                                <a class="all" href="/concepts?q=@Uri.EscapeDataString(search.Trim())" @onmousedown="ShowAll" @onmousedown:preventDefault="true">See all results</a>
+                            }
+                        </div>
                     }
                 </div>
-            </header>
-
-            @if (Service.IsViewing)
-            {
-                <div class="banner">
-                    <span>
-                        @if (Service.IsPreview)
-                        {
-                            <text>You are viewing as the student <b>@Service.Current.Name</b>. This is a preview: you can look, but nothing can be changed.</text>
-                        }
-                        else
-                        {
-                            <text>You are viewing as the teacher <b>@Service.Current.Name</b>. This is saved in the impersonation log and ends after 30 minutes.</text>
-                        }
-                    </span>
-                    <button type="button" @onclick="StopViewing">Back to my own view</button>
+                <div class="tb-pop">
+                    <button type="button" class="tb-bell @(bellOpen ? "on" : "")" aria-label="Notifications" aria-expanded="@(bellOpen ? "true" : "false")" @onclick="ToggleBell">
+                        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M7 23V14a9 9 0 0 1 18 0v9l2.5 2h-23zM13 28.5a3.2 3.2 0 0 0 6 0M16 3v2"/></svg>
+                        @if (unread > 0) { <i>@(unread > 9 ? "9+" : unread.ToString())</i> }
+                    </button>
+                    @if (bellOpen)
+                    {
+                        <div class="nf-panel" role="dialog" aria-label="Notifications">
+                            <div class="nf-head">
+                                <b>Notifications</b>
+                                @if (unread > 0) { <button type="button" @onclick="ReadAll">Mark all as read</button> }
+                            </div>
+                            <div class="nf-list">
+                                @foreach (var n in notes)
+                                {
+                                    var item = n;
+                                    <button type="button" class="nf-item @(item.IsRead ? "" : "new") k-@item.Kind" @onclick="() => OpenNote(item)">
+                                        <span class="nf-ic">@((MarkupString)NoteIcon(item.Kind))</span>
+                                        <span class="nf-tx"><b>@item.Title</b><small>@item.Body</small><em>@Ago(item.CreatedAt)</em></span>
+                                    </button>
+                                }
+                                @if (notes.Count == 0) { <div class="nf-empty">You are all caught up.</div> }
+                            </div>
+                        </div>
+                    }
                 </div>
-            }
+                <div class="tb-pop">
+                    <button type="button" class="tb-user" aria-label="Account menu" aria-expanded="@(userOpen ? "true" : "false")" @onclick="ToggleUser">
+                        @if (Service.Real.HasAvatar) { <img class="tb-pic" src="/avatar/@Service.Real.Id?v=@Service.Real.Avatar" alt="" /> }
+                        else { <b>@Service.Real.Initials</b> }
+                        <svg viewBox="0 0 18 12" aria-hidden="true"><path d="m2 3 7 6 7-6"/></svg>
+                    </button>
+                    @if (userOpen)
+                    {
+                        <div class="um-panel">
+                            <div class="um-me">
+                                @if (Service.Real.HasAvatar) { <img class="tb-pic" src="/avatar/@Service.Real.Id?v=@Service.Real.Avatar" alt="" /> }
+                                else { <b class="um-ini">@Service.Real.Initials</b> }
+                                <div><strong>@Service.Real.Name</strong><small>@Service.Real.Email</small></div>
+                            </div>
+                            <a href="/profile" @onclick="CloseMenus"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>My profile</a>
+                            @if (Service.IsStudent)
+                            {
+                                <a href="/achievements" @onclick="CloseMenus"><svg viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M12 13v4M9 20h6"/></svg>Achievements</a>
+                            }
+                            <a href="/classes" @onclick="CloseMenus"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="3"/><path d="M16 10.5l5-3v9l-5-3"/></svg>Online classes</a>
+                            <form method="post" action="/logout"><button type="submit"><svg viewBox="0 0 24 24"><path d="M10 4H5v16h5"/><path d="M15 8l4 4-4 4M19 12H9"/></svg>Log out</button></form>
+                        </div>
+                    }
+                </div>
+            </div>
+        </header>
 
-            <main class="@(IsMapPage ? "page-map" : "page")">
-                @Body
-            </main>
-        </div>
+        @if (bellOpen || userOpen)
+        {
+            <div class="pop-shade" @onclick="CloseMenus"></div>
+        }
+
+        @if (Service.IsViewing)
+        {
+            <div class="banner">
+                <span>
+                    @if (Service.IsPreview)
+                    {
+                        <text>You are viewing as the student <b>@Service.Current.Name</b>. This is a preview: you can look, but nothing can be changed.</text>
+                    }
+                    else
+                    {
+                        <text>You are viewing as the teacher <b>@Service.Current.Name</b>. This is saved in the impersonation log and ends after 30 minutes.</text>
+                    }
+                </span>
+                <button type="button" @onclick="StopViewing">Back to my own view</button>
+            </div>
+        }
+
+        <main class="@(IsMapPage ? "page-map" : IsHomePage ? "page-home" : "page")">
+            @Body
+        </main>
     </div>
 }
 
 @code {
     private List<User> viewable = new();
-    private LearningPath path = new();
     private StudentStats stats = new();
-    private int overall;
+    private bool drawerOpen;
+    private string search = "";
+    private bool searchOpen;
+    private List<Topic> results = new();
+    private bool bellOpen, userOpen;
+    private int unread;
+    private List<Notification> notes = new();
 
-    // the map page uses the whole width, the other pages have space around them
-    private bool IsMapPage
-    {
-        get
-        {
-            string p = Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0].Trim('/');
-            return p == "" || p == "map";
-        }
-    }
+    private string CurrentPath => Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0].Trim('/');
+    private bool IsMapPage => CurrentPath == "map";
+    private bool IsHomePage => CurrentPath == "";
 
     protected override async Task OnInitializedAsync()
     {
         Service.Changed += OnChanged;
+        Service.Notified += OnNotified;
         Nav.LocationChanged += OnLocationChanged;
 
         await Service.StartAsync();
         if (!Service.IsLoggedIn)
         {
-            Nav.NavigateTo("/login", forceLoad: true);        // the cookie is old (for example a new database): log in again
+            Nav.NavigateTo("/", forceLoad: true);
             return;
         }
         await LoadAsync();
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && Service.IsLoggedIn)
+        {
+            await JS.InvokeVoidAsync("stShell.init");
+            // notifications made by other people (a class started, a teacher answered) show up without a reload
+            bellTimer = new System.Threading.Timer(_ => OnNotified(), null, 15000, 15000);
+        }
+    }
+
     private async Task LoadAsync()
     {
-        path = await Service.GetPathAsync();
         viewable = await Service.GetViewableUsersAsync();
         if (Service.IsStudent)
         {
             stats = await Service.GetStatsAsync(Service.Current.Id);
-            overall = await Service.GetOverallPercentAsync(Service.Current.Id);
         }
+        await Service.RemindAsync();
+        await LoadNotesAsync();
+    }
+
+    private async Task LoadNotesAsync()
+    {
+        unread = await Service.CountUnreadAsync();
+        if (bellOpen) notes = await Service.GetNotificationsAsync();
+    }
+
+    private async Task ToggleBell()
+    {
+        userOpen = false;
+        bellOpen = !bellOpen;
+        if (bellOpen) notes = await Service.GetNotificationsAsync();
+    }
+
+    private void ToggleUser()
+    {
+        bellOpen = false;
+        userOpen = !userOpen;
+    }
+
+    private void CloseMenus()
+    {
+        bellOpen = false;
+        userOpen = false;
+    }
+
+    private async Task ReadAll()
+    {
+        await Service.MarkAllNotificationsReadAsync();
+        notes = await Service.GetNotificationsAsync();
+        unread = 0;
+    }
+
+    private async Task OpenNote(Notification n)
+    {
+        if (!n.IsRead) await Service.MarkNotificationReadAsync(n.Id);
+        CloseMenus();
+        if (n.Link != "") Nav.NavigateTo(n.Link);
+        else unread = await Service.CountUnreadAsync();
+    }
+
+    private void OnNotified() => InvokeAsync(async () => { await LoadNotesAsync(); StateHasChanged(); });
+
+    private System.Threading.Timer? bellTimer;
+
+    private static string Ago(DateTime utc)
+    {
+        TimeSpan t = DateTime.UtcNow - utc;
+        if (t.TotalMinutes < 1) return "just now";
+        if (t.TotalMinutes < 60) return (int)t.TotalMinutes + " min ago";
+        if (t.TotalHours < 24) return (int)t.TotalHours + " h ago";
+        if (t.TotalDays < 7) return (int)t.TotalDays + (t.TotalDays < 2 ? " day ago" : " days ago");
+        return utc.ToLocalTime().ToString("d MMM");
+    }
+
+    private static string NoteIcon(string kind) => "<svg viewBox=\"0 0 24 24\">" + (kind switch
+    {
+        "welcome" => "<path d=\"M4 20C4 10 10 4 20 4c0 10-6 16-16 16z\"/><path d=\"M4 20L13 11\"/>",
+        "done" => "<path d=\"M5 12.5l4.5 4.5L19 7.5\"/>",
+        "quiz" => "<path d=\"M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z\"/>",
+        "unlock" => "<rect x=\"5\" y=\"11\" width=\"14\" height=\"9\" rx=\"2\"/><path d=\"M8 11V8a4 4 0 0 1 7.5-2\"/>",
+        "badge" => "<circle cx=\"12\" cy=\"9\" r=\"5\"/><path d=\"M9 13.5 8 21l4-2 4 2-1-7.5\"/>",
+        "level" => "<path d=\"M12 19V5M5 12l7-7 7 7\"/>",
+        "class" => "<rect x=\"3\" y=\"6\" width=\"13\" height=\"12\" rx=\"3\"/><path d=\"M16 10.5l5-3v9l-5-3\"/>",
+        "material" => "<path d=\"M6 3h9l4 4v14H6z\"/><path d=\"M14 3v5h5M9 13h7M9 17h7\"/>",
+        "read" => "<path d=\"M4 5h6a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h6z\"/>",
+        "assignment" => "<rect x=\"5\" y=\"3.5\" width=\"14\" height=\"17\" rx=\"2\"/><path d=\"M9 3.5h6v3H9zM8.5 11l2 2 4-4\"/>",
+        "nudge" => "<path d=\"M20 12a8 8 0 1 1-3-6.2M20 4v5h-5\"/>",
+        "doubt" => "<path d=\"M4 5h16v11H9l-5 4z\"/><path d=\"M8 9h8M8 12h5\"/>",
+        _ => "<path d=\"M7 17V11a5 5 0 0 1 10 0v6l1.5 1.5h-13zM10.5 21h3\"/>"
+    }) + "</svg>";
+
+    private void OpenDrawer() => drawerOpen = true;
+    private void CloseDrawer() => drawerOpen = false;
+
+    private async Task SearchChanged(ChangeEventArgs e)
+    {
+        search = e.Value?.ToString() ?? "";
+        searchOpen = true;
+        string asked = search;
+        List<Topic> found = await Service.SearchTopicsAsync(asked);
+        if (asked == search) results = found.Take(6).ToList();
+    }
+
+    private void SearchKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && search.Trim() != "") ShowAll();
+        if (e.Key == "Escape") searchOpen = false;
+    }
+
+    private void ShowAll()
+    {
+        Nav.NavigateTo("/concepts?q=" + Uri.EscapeDataString(search.Trim()));
+        searchOpen = false;
+    }
+
+    private void OpenResult(int topicId)
+    {
+        searchOpen = false;
+        search = "";
+        Nav.NavigateTo("/topic/" + topicId);
+    }
+
+    private async Task CloseSearch()
+    {
+        await Task.Delay(150);
+        searchOpen = false;
     }
 
     private async Task ViewAsChanged(ChangeEventArgs e)
@@ -175,17 +394,22 @@
         {
             await Service.ViewAsAsync(id);
         }
-        Nav.NavigateTo(Service.IsStudent ? "/map" : "/teacher/dashboard");
+        drawerOpen = false;
+        Nav.NavigateTo(Service.IsStudent ? "/" : "/teacher/dashboard");
     }
 
     private async Task StopViewing()
     {
         await Service.StopViewingAsync();
-        Nav.NavigateTo(Service.IsStudent ? "/map" : Service.IsSuperAdmin ? "/admin/users" : "/teacher/dashboard");
+        Nav.NavigateTo(Service.IsStudent ? "/" : Service.IsSuperAdmin ? "/admin/users" : "/teacher/dashboard");
     }
 
-    // the numbers in the sidebar and the top bar change after a quiz, so they are loaded again on every page change
-    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) => OnChanged();
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        drawerOpen = false;
+        CloseMenus();
+        OnChanged();
+    }
 
     private void OnChanged() => InvokeAsync(async () =>
     {
@@ -197,6 +421,8 @@
     public void Dispose()
     {
         Service.Changed -= OnChanged;
+        Service.Notified -= OnNotified;
         Nav.LocationChanged -= OnLocationChanged;
+        bellTimer?.Dispose();
     }
 }

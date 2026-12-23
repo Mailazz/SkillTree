@@ -1,0 +1,95 @@
+@page "/classes/attendance/{Id:int}"
+@implements IDisposable
+@inject SkillTreeService Service
+
+<PageTitle>SkillTree · Attendance</PageTitle>
+
+<a class="as-back" href="/classes">← Online classes</a>
+
+@if (loaded && report == null)
+{
+    <div class="card2 mt-3"><h3>Attendance</h3><p class="not-allowed">Only the teacher of this class and the admin can see its attendance.</p></div>
+}
+else if (report != null)
+{
+    var c = report.Session;
+    <div class="pg-head mt-2">
+        <div class="hm-kick">Attendance</div>
+        <h1 class="pg-title">@c.Title</h1>
+        <p class="pg-sub">@c.TopicTitle · @c.StartTime.ToLocalTime().ToString("dddd d MMMM, HH:mm") · @c.TeacherName
+            @if (SkillTreeService.IsLive(c)) { <span class="live-pill" style="margin-left:8px">● Live now</span> }</p>
+    </div>
+
+    <div class="stats">
+        <div class="stat"><small>Present</small><strong>@report.Present <span>/ @report.Rows.Count</span></strong></div>
+        <div class="stat"><small>Booked but absent</small><strong>@report.Rows.Count(r => r.Booked && !r.Present)</strong></div>
+        <div class="stat"><small>Average time</small><strong>@(report.Present == 0 ? 0 : (int)report.Rows.Where(r => r.Present).Average(r => r.Minutes)) <span>min</span></strong></div>
+        <div class="stat"><small>Class length</small><strong>@report.TeacherMinutes <span>min</span></strong></div>
+    </div>
+
+    <div class="d-flex gap-2 mb-3 flex-wrap">
+        <a class="btn-brand" href="/reports/attendance/@(c.Id).csv">Download attendance (CSV)</a>
+    </div>
+
+    <div class="card2">
+        @if (report.Rows.Count == 0)
+        {
+            <p class="muted" style="margin:0">Nobody booked or joined this class yet.</p>
+        }
+        else
+        {
+            <table class="tbl at-tbl">
+                <thead><tr><th>Student</th><th>Status</th><th>Time in class</th><th>Joined</th><th>Left</th></tr></thead>
+                <tbody>
+                    @foreach (var r in report.Rows)
+                    {
+                        int share = report.TeacherMinutes == 0 ? (r.Present ? 100 : 0) : Math.Min(100, r.Minutes * 100 / Math.Max(1, report.TeacherMinutes));
+                        <tr>
+                            <td><b>@r.Name</b>@if (!r.Booked) { <small class="muted"> · joined without booking</small> }</td>
+                            <td>
+                                @if (r.InRoomNow) { <span class="pill green">In class now</span> }
+                                else if (r.Present) { <span class="pill green">Present</span> }
+                                else { <span class="pill red">Absent</span> }
+                            </td>
+                            <td>
+                                <div class="at-time"><div class="as-meter"><div style="width:@share%"></div></div><span>@r.Minutes min@(r.Joins > 1 ? " · joined " + r.Joins + "×" : "")</span></div>
+                            </td>
+                            <td>@(r.FirstJoin?.ToLocalTime().ToString("HH:mm") ?? "–")</td>
+                            <td>@(r.InRoomNow ? "–" : r.LastLeft?.ToLocalTime().ToString("HH:mm") ?? "–")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    AttendanceReport? report;
+    bool loaded;
+    System.Threading.Timer? refresh;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await Service.StartAsync();
+        report = await Service.GetAttendanceReportAsync(Id);
+        loaded = true;
+    }
+
+    // while the class is live the page updates itself
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+            refresh = new System.Threading.Timer(_ => InvokeAsync(async () =>
+            {
+                if (report != null && SkillTreeService.IsLive(report.Session))
+                {
+                    report = await Service.GetAttendanceReportAsync(Id);
+                    StateHasChanged();
+                }
+            }), null, 10000, 10000);
+    }
+
+    public void Dispose() => refresh?.Dispose();
+}

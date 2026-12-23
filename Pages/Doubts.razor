@@ -1,0 +1,84 @@
+@page "/doubts"
+@inject SkillTreeService Service
+
+<PageTitle>SkillTree · Student questions</PageTitle>
+
+@if (!Service.Can("Doubts.Answer"))
+{
+    <div class="card2"><h3>Teachers only</h3><p class="not-allowed">Access denied.</p></div>
+}
+else
+{
+    <div class="pg-head">
+        <div class="hm-kick">Student questions</div>
+        <h1 class="pg-title">Help them <em>get unstuck.</em></h1>
+        <p class="pg-sub">Questions students asked about a topic. The student gets a notification with your answer.</p>
+    </div>
+
+    <div class="filters">
+        <button type="button" class="filter @(onlyOpen ? "on" : "")" @onclick="() => SetAsync(true)">Waiting for an answer</button>
+        <button type="button" class="filter @(!onlyOpen ? "on" : "")" @onclick="() => SetAsync(false)">All questions</button>
+    </div>
+
+    @if (rows.Count == 0)
+    {
+        <div class="card2"><p class="muted" style="margin:0">@(onlyOpen ? "No open questions. Nice!" : "No questions yet.")</p></div>
+    }
+    @foreach (var r in rows)
+    {
+        var row = r;
+        <div class="card2 dbt-card">
+            <div class="dbt-head"><b>@row.StudentName</b><span class="pill brand">@row.TopicTitle</span><small class="muted">@row.Doubt.CreatedAt.ToLocalTime().ToString("d MMM, HH:mm")</small>
+                <button type="button" class="cancel-link" style="margin-left:auto" @onclick="() => DeleteAsync(row.Doubt.Id)">Delete</button></div>
+            <p class="dbt-q">@row.Doubt.Text</p>
+            @if (row.Doubt.IsAnswered)
+            {
+                <p class="dbt-a"><b>@row.TeacherName:</b> @row.Doubt.Answer</p>
+            }
+            else
+            {
+                <textarea class="form-control" rows="3" maxlength="3000" placeholder="Write your answer…" @bind="drafts[row.Doubt.Id]"></textarea>
+                <button type="button" class="btn-brand mt-2" @onclick="() => AnswerAsync(row.Doubt.Id)">Send answer</button>
+            }
+        </div>
+    }
+    @if (message != "") { <div class="alert-soft bad mt-3">@message</div> }
+}
+
+@code {
+    List<DoubtRow> rows = new();
+    Dictionary<int, string> drafts = new();
+    bool onlyOpen = true;
+    string message = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Service.StartAsync();
+        await LoadAsync();
+    }
+
+    async Task LoadAsync()
+    {
+        rows = await Service.GetDoubtsAsync(0, onlyOpen);
+        foreach (var r in rows) drafts.TryAdd(r.Doubt.Id, "");
+    }
+
+    async Task SetAsync(bool open)
+    {
+        onlyOpen = open;
+        await LoadAsync();
+    }
+
+    async Task DeleteAsync(int id)
+    {
+        message = await Service.DeleteDoubtAsync(id);
+        await LoadAsync();
+    }
+
+    async Task AnswerAsync(int id)
+    {
+        message = await Service.AnswerDoubtAsync(id, drafts.GetValueOrDefault(id) ?? "");
+        if (message == "") drafts[id] = "";
+        await LoadAsync();
+    }
+}

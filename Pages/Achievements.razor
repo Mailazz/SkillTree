@@ -2,41 +2,65 @@
 @implements IDisposable
 @inject SkillTreeService Service
 
-<h2>Achievements</h2>
-<p style="color:var(--muted)">Your XP, level and streak.</p>
+<PageTitle>SkillTree · Achievements</PageTitle>
+
+<div class="pg-head">
+    <div class="hm-kick">Achievements</div>
+    <h1 class="pg-title">Your growth, <em>in numbers.</em></h1>
+    <p class="pg-sub">XP, level, streak and the badges you have collected.</p>
+</div>
 
 @if (!Service.IsStudent)
 {
-    <div class="card2"><p class="not-allowed">Achievements are for students.</p></div>
+    <div class="card2"><p class="not-allowed" style="margin:0">Achievements are for students.</p></div>
 }
 else
 {
     <div class="stats">
-        <div class="stat"><small>XP</small><strong>@stats.Xp</strong></div>
+        <div class="stat"><small>Total XP</small><strong>@stats.Xp.ToString("N0")</strong></div>
         <div class="stat"><small>Level</small><strong>@stats.Level</strong></div>
-        <div class="stat"><small>Day streak</small><strong>@stats.Streak days</strong></div>
+        <div class="stat"><small>Day streak</small><strong>@stats.Streak <span>days</span></strong></div>
         <div class="stat"><small>Topics completed</small><strong>@stats.Completed</strong></div>
     </div>
 
-    <div class="card2">
+    <div class="card2 mb-4">
         <div class="card2-title">Progress to level @(stats.Level + 1)</div>
-        <div class="bar"><div style="width:@(stats.Xp % 500 * 100 / 500)%"></div></div>
-        <small style="color:var(--muted)">@(stats.Xp % 500) / 500 XP</small>
-        <div class="hint-box">XP: 200 for each completed topic, 20 for each correct answer of a passed quiz, 10 for each page read.</div>
+        <div class="bar green"><div style="width:@(stats.Xp % 500 * 100 / 500)%"></div></div>
+        <div class="d-flex justify-content-between mt-2"><small class="muted">@(stats.Xp % 500) / 500 XP</small><small class="muted">@(500 - stats.Xp % 500) XP to go</small></div>
+        <div class="hint-box">You earn <b>200 XP</b> for each completed topic, <b>20 XP</b> for each correct answer in a passed quiz and <b>10 XP</b> for each page you read.</div>
+    </div>
+
+    <div class="hm-kick">Badges</div>
+    <h2 class="hm-sh" style="margin-bottom:22px">@badges.Count(b => b.Earned) of @badges.Count <em>collected.</em></h2>
+    <div class="hm-bds">
+        @foreach (var b in badges)
+        {
+            <div class="hm-bd @(b.Earned ? "on" : "")">
+                <span class="hm-bi"><svg viewBox="0 0 24 24" class="ic" style="width:26px;height:26px">@((MarkupString)b.Icon)</svg></span>
+                <b>@b.Name</b><small>@b.Text</small>
+            </div>
+        }
     </div>
 }
 
 @code {
     StudentStats stats = new();
+    List<BadgeInfo> badges = new();
 
     protected override async Task OnInitializedAsync()
     {
         Service.Changed += OnUserChanged;
         await Service.StartAsync();
-        stats = await Service.GetStatsAsync(Service.Current.Id);
+        await LoadAsync();
     }
 
-    void OnUserChanged() => InvokeAsync(async () => { stats = await Service.GetStatsAsync(Service.Current.Id); StateHasChanged(); });
+    async Task LoadAsync()
+    {
+        stats = await Service.GetStatsAsync(Service.Current.Id);
+        badges = await Service.GetBadgesAsync(Service.Current.Id);
+    }
+
+    void OnUserChanged() => InvokeAsync(async () => { await LoadAsync(); StateHasChanged(); });
 
     public void Dispose() => Service.Changed -= OnUserChanged;
 }

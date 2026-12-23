@@ -1,6 +1,11 @@
 bin/
 obj/
-*.db
-bin/
-obj/
+.vs/
 .vscode/
+*.user
+*.suo
+*.bak
+.DS_Store
+wwwroot/uploads/
+appsettings.Development.json
+UploadedFiles/

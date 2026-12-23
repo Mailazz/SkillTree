@@ -1,0 +1,132 @@
+@page "/jwt-protected"
+@layout AuthLayout
+@using System.Net
+@using System.Net.Http.Headers
+@inject IHttpClientFactory Http
+@inject NavigationManager Nav
+@inject JwtSession Session
+
+<div class="auth-body">
+    <div class="card2" style="width:100%;max-width:760px">
+        <div class="auth-brand" style="margin-bottom:.5rem">SkillTree</div>
+        <h2>Protected page</h2>
+
+        @if (me == null)
+        {
+            <p style="color:var(--muted)">@status</p>
+        }
+        else
+        {
+            <p style="color:#20593a;font-weight:700">The server checked your token and let you in.</p>
+            <p>Welcome, <b>@me.Name</b> (@me.Role). Your token is valid until <b>@Session.Expires.ToLocalTime().ToString("HH:mm:ss")</b>.</p>
+
+            <div class="card2-title">What the server read from the token</div>
+            <table class="table table-sm">
+                <thead><tr><th>Claim</th><th>Value</th></tr></thead>
+                <tbody>
+                    @foreach (var c in me.Claims)
+                    {
+                        <tr><td>@c.Type</td><td>@c.Value</td></tr>
+                    }
+                </tbody>
+            </table>
+
+            <div class="card2-title">Your JWT token</div>
+            <textarea class="form-control mb-3" rows="4" readonly style="font-family:monospace;font-size:.8rem">@Session.Token</textarea>
+
+            <div class="card2-title">Try the API yourself</div>
+            <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.8rem">
+                <button type="button" class="btn-line" @onclick="TryWithoutToken">Call /api/me without a token</button>
+                <button type="button" class="btn-line" @onclick="TryTeacherArea">Call teacher-only API</button>
+            </div>
+            @if (result != "")
+            {
+                <pre style="background:#f2f1ec;padding:.7rem;border-radius:6px;white-space:pre-wrap">@result</pre>
+            }
+
+            <div style="display:flex;gap:.6rem;margin-top:1rem">
+                <button type="button" class="btn-brand" @onclick="LogOut">Log out (forget token)</button>
+                <a class="btn-line" href="/">Open SkillTree</a>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private MeReply? me;
+    private string status = "Checking your token...";
+    private string result = "";
+
+  
+
+  
+    protected override void OnInitialized()
+    {
+        if (!Session.IsSignedIn)
+            Nav.NavigateTo("/jwt-login", forceLoad: true);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        if (!Session.IsSignedIn)
+        {
+            Nav.NavigateTo("/jwt-login", forceLoad: true);
+            return;
+        }
+
+        HttpResponseMessage response = await Send("api/me", true);
+        if (response.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            Session.Clear();
+            Nav.NavigateTo("/jwt-login");
+            return;
+        }
+
+        me = await response.Content.ReadFromJsonAsync<MeReply>();
+        if (me == null) status = "The server sent an empty answer.";
+        StateHasChanged();
+    }
+
+    private async Task<HttpResponseMessage> Send(string url, bool withToken)
+    {
+        HttpClient client = Http.CreateClient();
+        client.BaseAddress = new Uri(Nav.BaseUri);
+        if (withToken)
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Session.Token);
+        return await client.GetAsync(url);
+    }
+
+    private async Task TryWithoutToken()
+    {
+        HttpResponseMessage response = await Send("api/me", false);
+        result = (int)response.StatusCode + " " + response.StatusCode + "  (no token was sent, so the server refused)";
+    }
+
+    private async Task TryTeacherArea()
+    {
+        HttpResponseMessage response = await Send("api/teacher-area", true);
+        string text = await response.Content.ReadAsStringAsync();
+        result = (int)response.StatusCode + " " + response.StatusCode + (text == "" ? "  (your role is not allowed here)" : "  " + text);
+    }
+
+    private void LogOut()
+    {
+        Session.Clear();
+        Nav.NavigateTo("/jwt-login");
+    }
+
+    private class MeReply
+    {
+        public string Name { get; set; } = "";
+        public string Role { get; set; } = "";
+        public List<ClaimItem> Claims { get; set; } = new();
+    }
+
+    private class ClaimItem
+    {
+        public string Type { get; set; } = "";
+        public string Value { get; set; } = "";
+    }
+}

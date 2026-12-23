@@ -1,0 +1,175 @@
+@using Microsoft.AspNetCore.Components.Forms
+@inject SkillTreeService Service
+@inject FileStore Store
+
+<div class="card2">
+    <div class="card2-title">Teacher PDF files @if (Service.IsStudent && files.Count > 0) { <span class="rd-count">@files.Count(f => Confirmed(f.Id)) / @files.Count read</span> }</div>
+
+    @if (files.Count == 0)
+    {
+        <small style="color:var(--muted)">No PDF file has been uploaded for this topic yet.</small>
+    }
+
+    @foreach (var f in files)
+    {
+        <div class="mat">
+            <div class="mat-icon PDF">PDF</div>
+            <div>
+                <strong>@f.Title</strong>
+                <small>@f.SizeText · @f.UploadedAt.ToLocalTime().ToString("d MMM yyyy")</small>
+            </div>
+            <div class="end" style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;justify-content:flex-end">
+                <a class="btn-line" href="/files/@f.Id" target="_blank" @onclick="() => OpenedAsync(f.Id)">Open</a>
+                <a class="btn-line" href="/files/@f.Id?download=1" @onclick="() => OpenedAsync(f.Id)">Download</a>
+                @if (Service.IsStudent)
+                {
+                    int fileId = f.Id;
+                    <label class="rd-check @(Confirmed(fileId) ? "on" : "") @(Opened(fileId) ? "" : "off")" title="@(Opened(fileId) ? "" : "Open the PDF first")">
+                        <input type="checkbox" checked="@Confirmed(fileId)" disabled="@(!Opened(fileId) || Service.IsPreview)" @onchange="e => TickAsync(fileId, e.Value)" />
+                        I have read this
+                    </label>
+                }
+                @if (CanUpload)
+                {
+                    <button type="button" class="btn-line" @onclick="() => Remove(f.Id)">Delete</button>
+                }
+            </div>
+        </div>
+    }
+
+    @if (CanUpload)
+    {
+        <div class="hint-box" style="margin-top:1rem">
+            <strong>Upload a PDF for your students</strong>
+            <div class="mt-2">
+                <label class="form-label" for="fileTitle">Title</label>
+                <input id="fileTitle" class="form-control mb-2" @bind="title" @bind:event="oninput" placeholder="Optional. For example: Lecture 4 slides" maxlength="150" />
+                <InputFile OnChange="OnFileChosen" accept=".pdf,application/pdf" class="form-control mb-2" />
+                <small style="color:var(--muted)">Choose a PDF (up to 20 MB). If you leave the title empty, the file name is used.</small>
+            </div>
+            @if (busy)
+            {
+                <div class="alert-soft mt-2">Uploading…</div>
+            }
+            @if (message != "")
+            {
+                <div class="alert-soft @(isError ? "bad" : "")" style="margin-top:.6rem">@message</div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int TopicId { get; set; }
+
+    [Parameter] public EventCallback Changed { get; set; }
+
+    List<TopicFile> files = new();
+    ReadingSummary reading = new();
+
+    bool Opened(int id) => reading.Items.Any(i => i.Kind == "file" && i.Id == id && i.Opened);
+    bool Confirmed(int id) => reading.Items.Any(i => i.Kind == "file" && i.Id == id && i.Confirmed);
+
+    async Task LoadReadingAsync()
+    {
+        if (Service.IsStudent) reading = await Service.GetReadingAsync(Service.Current.Id, TopicId);
+    }
+
+    async Task OpenedAsync(int id)
+    {
+        if (!Service.IsStudent) return;
+        await Service.OpenMaterialAsync(TopicId, "file", id);
+        await LoadReadingAsync();
+    }
+
+    async Task TickAsync(int id, object? value)
+    {
+        string error = await Service.ConfirmMaterialAsync(TopicId, "file", id, value is bool b && b);
+        if (error != "") { isError = true; message = error; }
+        await LoadReadingAsync();
+        await Changed.InvokeAsync();
+    }
+    string title = "";
+    string message = "";
+    bool isError;
+    bool busy;
+
+    bool CanUpload => Service.Can("Materials.Upload") && !Service.IsPreview;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        files = await Service.GetFilesAsync(TopicId);
+        await LoadReadingAsync();
+    }
+
+    async Task OnFileChosen(InputFileChangeEventArgs e)
+    {
+        message = "";
+        IBrowserFile file = e.File;
+
+        if (!file.Name.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+        {
+            Fail("Please choose a PDF file.");
+            return;
+        }
+        if (file.Size > FileStore.MaxBytes)
+        {
+            Fail("The file is bigger than 20 MB.");
+            return;
+        }
+
+        string fileTitle = title.Trim() != "" ? title.Trim() : Path.GetFileNameWithoutExtension(file.Name);
+
+        busy = true;
+        try
+        {
+            await using Stream stream = file.OpenReadStream(FileStore.MaxBytes);
+            var saved = await Store.SavePdfAsync(stream);
+            if (saved.Error != "")
+            {
+                Fail(saved.Error);
+                return;
+            }
+
+            string error = await Service.AddFileAsync(TopicId, fileTitle, file.Name, saved.Stored, saved.Size);
+            if (error != "")
+            {
+                Store.Delete(saved.Stored);
+                Fail(error);
+                return;
+            }
+
+            title = "";
+            isError = false;
+            message = "The PDF is uploaded. Your students can see it now.";
+            files = await Service.GetFilesAsync(TopicId);
+        }
+        catch (Exception)
+        {
+            Fail("The upload did not work. Please try again.");
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    async Task Remove(int id)
+    {
+        var result = await Service.DeleteFileAsync(id);
+        if (result.Error != "")
+        {
+            Fail(result.Error);
+            return;
+        }
+        if (result.Stored != "") Store.Delete(result.Stored);
+        files = await Service.GetFilesAsync(TopicId);
+    }
+
+    void Fail(string text)
+    {
+        isError = true;
+        message = text;
+        busy = false;
+    }
+}

@@ -1,61 +1,124 @@
 @page "/quiz/{Id:int}"
+@implements IAsyncDisposable
 @inject SkillTreeService Service
-@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<PageTitle>SkillTree · Quiz</PageTitle>
 
 @if (topic == null || !Service.IsStudent)
 {
     <div class="card2"><h3>Students only</h3><a href="/map">Back to the Learning Path</a></div>
 }
-else if (error != "")
+else if (stage == "error")
 {
     <div class="quiz-card">
+        <div class="qz-icon bad">!</div>
         <h3>Quiz not available</h3>
-        <p>@error</p>
+        <p class="muted">@error</p>
         <a class="btn-brand" href="/topic/@Id">Back to the topic</a>
     </div>
 }
-else if (result != null)
+else if (stage == "check")
 {
-    <div class="quiz-card">
-        <div class="result-box">
-            <h3>@(result.Passed ? "You passed!" : "Not passed yet")</h3>
-            <div class="result-score @(result.Passed ? "pass" : "fail")">@result.Score / @result.Total</div>
-            <p>@(result.Passed ? "This topic is now completed." : $"You need at least {SkillTreeService.PassPercent}% to pass. Read the material again and retry.")</p>
-            <a class="btn-brand" href="/map">Back to the Learning Path</a>
-            @if (!result.Passed)
-            {
-                <button type="button" class="btn-line ms-2" @onclick="RetryAsync">Try again</button>
-            }
+    <div class="quiz-card qz-check">
+        <div class="hm-kick">@topic.Title · Quiz</div>
+        <h2 class="qz-title">Before you start</h2>
+        <p class="muted">You get <b>@SkillTreeService.QuizSize random questions</b> from the question bank and <b>@SkillTreeService.QuizMinutes minutes</b>. You need <b>@SkillTreeService.PassPercent%</b> to pass. If you fail, the next try gives you new questions.</p>
+
+        <div class="qz-rules">
+            <div class="qz-rule @(otherTabs == 0 ? "ok" : "bad")">
+                <i>@(otherTabs == 0 ? "✓" : "!")</i>
+                <span><b>Only this SkillTree tab is open</b><small>@(otherTabs == 0 ? "No other SkillTree tab found." : otherTabs + " other SkillTree tab" + (otherTabs == 1 ? " is" : "s are") + " open. Close " + (otherTabs == 1 ? "it" : "them") + ".")</small></span>
+            </div>
+            <div class="qz-rule @(injected.Length == 0 ? "ok" : "bad")">
+                <i>@(injected.Length == 0 ? "✓" : "!")</i>
+                <span><b>No extension is changing this page</b><small>@(injected.Length == 0 ? "Nothing injected by an extension was found." : "Found: " + string.Join(", ", injected) + ". Turn off the extension (or use a guest window) and reload.")</small></span>
+            </div>
+            <div class="qz-rule info">
+                <i>⛶</i>
+                <span><b>The quiz runs in fullscreen</b><small>Leaving the tab or window, opening another tab, a popup, an extension or a side panel, or leaving fullscreen <b>cancels the quiz</b>, and it counts as an attempt.</small></span>
+            </div>
+            <div class="qz-rule info">
+                <i>✦</i>
+                <span><b>No AI or Claude during the quiz</b><small>The SkillTree connection for Claude is switched off while your quiz runs. Close every other tab, window and AI app now.</small></span>
+            </div>
         </div>
+
+        <label class="qz-agree"><input type="checkbox" @bind="agreed" /> I have closed all other tabs, windows and AI apps, and turned off extensions.</label>
+
+        <div onclick="if(!this.querySelector('button').disabled) stQuiz.enterFullscreen()">
+            <button type="button" class="btn-green qz-start" disabled="@(!CanStart)" @onclick="StartAsync">Start quiz in fullscreen</button>
+        </div>
+        @if (attempts.Count > 0)
+        {
+            <p class="muted qz-attempts">Attempts so far: @attempts.Count · best @attempts.Max(a => a.Score)/@attempts.Max(a => a.Total)@(attempts.Any(a => a.Cancelled) ? " · " + attempts.Count(a => a.Cancelled) + " cancelled" : "")</p>
+        }
+        <a class="cancel-link" href="/topic/@Id">Back to the topic</a>
     </div>
 }
-else if (questions.Count > 0)
+else if (stage == "running" && questions.Count > 0)
 {
     Question q = questions[index];
-    <div class="quiz-card">
-        <div class="quiz-top"><strong>@topic.Title – Quiz</strong><span>Question @(index + 1) of @questions.Count</span></div>
-        <div class="bar"><div style="width:@((index + 1) * 100 / questions.Count)%"></div></div>
-
+    <div class="quiz-card qz-run">
+        <div class="quiz-top">
+            <strong>@topic.Title · Question @(index + 1) of @questions.Count</strong>
+            <span class="qz-timer" id="quizTimer">@SkillTreeService.QuizMinutes:00</span>
+        </div>
+        <div class="bar green"><div style="width:@((index + 1) * 100 / questions.Count)%"></div></div>
         <div class="quiz-q">@q.Text</div>
-
-        @for (int i = 0; i < q.Options.Count; i++)
+        @for (int i = 0; i < 4; i++)
         {
-            int option = i;
-            <label class="choice @(answers.GetValueOrDefault(q.Id, -1) == option ? "sel" : "")">
-                <input type="radio" name="q@(q.Id)" checked="@(answers.GetValueOrDefault(q.Id, -1) == option)" @onchange="() => answers[q.Id] = option" />
-                <b>@((char)('A' + option))</b> @q.Options[option]
+            int shown = i;
+            int original = orders[q.Id][shown];
+            <label class="choice @(answers.GetValueOrDefault(q.Id, -1) == original ? "sel" : "")">
+                <input type="radio" name="q@(q.Id)" checked="@(answers.GetValueOrDefault(q.Id, -1) == original)" @onchange="() => answers[q.Id] = original" />
+                <b>@((char)('A' + shown))</b> @q.Options[original]
             </label>
         }
-
         <div class="quiz-nav">
             <button type="button" class="btn-line" disabled="@(index == 0)" @onclick="() => index--">← Previous</button>
+            <span class="muted">@answers.Count of @questions.Count answered</span>
             @if (index < questions.Count - 1)
             {
                 <button type="button" class="btn-brand" @onclick="() => index++">Next →</button>
             }
             else
             {
-                <button type="button" class="btn-green" style="width:auto" @onclick="SubmitAsync">Submit quiz</button>
+                <button type="button" class="btn-green" disabled="@busy" @onclick="SubmitAsync">Submit quiz</button>
+            }
+        </div>
+    </div>
+}
+else if (stage == "cancelled")
+{
+    <div class="quiz-card">
+        <div class="result-box">
+            <div class="qz-icon bad">✕</div>
+            <h3>Quiz cancelled</h3>
+            <p><b>@cancelReason.</b></p>
+            <p class="muted">This counts as an attempt. Close other tabs, windows and extensions and try again. You will get new questions.</p>
+            <a class="btn-brand" href="/topic/@Id">Back to the topic</a>
+            <button type="button" class="btn-line ms-2" @onclick="BackToCheck">Try again</button>
+        </div>
+    </div>
+}
+else if (stage == "result" && result != null)
+{
+    <div class="quiz-card">
+        <div class="result-box">
+            <h3>@(result.Passed ? "You passed, well done!" : "Not passed yet")</h3>
+            <div class="result-score @(result.Passed ? "pass" : "fail")">@result.Score / @result.Total</div>
+            <p class="muted">@(result.Passed ? "This topic is completed and the next topics may be unlocked." : $"You need at least {SkillTreeService.PassPercent}%. Read the material again; the next try asks new questions.")</p>
+            <div class="qz-review">
+                @foreach (var r in result.Review)
+                {
+                    <div class="@(r.Correct ? "ok" : "bad")"><i>@(r.Correct ? "✓" : "✕")</i>@r.Question</div>
+                }
+            </div>
+            <a class="btn-brand" href="/map">Back to the Learning Path</a>
+            @if (!result.Passed)
+            {
+                <button type="button" class="btn-line ms-2" @onclick="BackToCheck">Try again</button>
             }
         </div>
     </div>
@@ -65,34 +128,137 @@ else if (questions.Count > 0)
     [Parameter] public int Id { get; set; }
 
     Topic? topic;
+    string stage = "check";
+    string error = "", cancelReason = "";
+    QuizSession? session;
     List<Question> questions = new();
-    Dictionary<int, int> answers = new();
+    Dictionary<int, int[]> orders = new();     // question id -> original option index for each shown position
+    Dictionary<int, int> answers = new();      // question id -> original option index
+    List<Attempt> attempts = new();
     QuizResult? result;
-    string error = "";
-    int index = 0;
+    int index;
+    bool busy, agreed, armNeeded, watching;
+    int otherTabs = -1;
+    string[] injected = Array.Empty<string>();
+    DotNetObjectReference<QuizPage>? self;
+
+    bool CanStart => agreed && otherTabs == 0 && injected.Length == 0 && !busy;
 
     protected override async Task OnInitializedAsync()
     {
         await Service.StartAsync();
         topic = (await Service.GetTopicsAsync()).FirstOrDefault(t => t.Id == Id);
-        if (topic != null && Service.IsStudent) await LoadAsync();
+        if (topic == null || !Service.IsStudent) return;
+        await LoadCheckAsync();
     }
 
-    async Task LoadAsync()
+    async Task LoadCheckAsync()
     {
         error = await Service.CheckQuizAllowedAsync(Service.Current.Id, Id);
-        if (error != "") return;
-        questions = await Service.GetQuizAsync(Service.Current.Id, Id);
-        answers.Clear();
-        result = null;
-        index = 0;
+        stage = error == "" ? "check" : "error";
+        attempts = await Service.GetAttemptsAsync(Service.Current.Id, Id);
     }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        self ??= DotNetObjectReference.Create(this);
+        if (stage == "check" && !watching)
+        {
+            watching = true;
+            await JS.InvokeVoidAsync("stQuiz.watch", self);
+        }
+        if (armNeeded && session != null)
+        {
+            armNeeded = false;
+            long endsAt = new DateTimeOffset(DateTime.SpecifyKind(session.EndsAt, DateTimeKind.Utc)).ToUnixTimeMilliseconds();
+            await JS.InvokeVoidAsync("stQuiz.arm", self, endsAt);
+        }
+    }
+
+    [JSInvokable]
+    public Task Precheck(int others, string[] found, bool fullscreenSupported)
+    {
+        if (stage != "check") return Task.CompletedTask;
+        otherTabs = others;
+        injected = found;
+        return InvokeAsync(StateHasChanged);
+    }
+
+    async Task StartAsync()
+    {
+        if (!CanStart) return;
+        busy = true;
+        watching = false;
+        await JS.InvokeVoidAsync("stQuiz.stopWatch");
+
+        var started = await Service.StartQuizAsync(Id);
+        busy = false;
+        if (started.Error != "" || started.Session == null)
+        {
+            await JS.InvokeVoidAsync("stQuiz.finish");
+            error = started.Error;
+            stage = "error";
+            return;
+        }
+
+        session = started.Session;
+        questions = started.Questions;
+        orders = questions.ToDictionary(q => q.Id, q => Enumerable.Range(0, 4).OrderBy(_ => Random.Shared.Next()).ToArray());
+        answers.Clear();
+        index = 0;
+        stage = "running";
+        armNeeded = true;
+    }
+
+    [JSInvokable]
+    public async Task Tripped(string reason)
+    {
+        if (stage != "running" || session == null) return;
+        stage = "cancelled";
+        cancelReason = reason;
+        await Service.CancelQuizAsync(session.Id, reason);
+        session = null;
+        try { await JS.InvokeVoidAsync("stQuiz.finish"); } catch (JSDisconnectedException) { }
+        attempts = await Service.GetAttemptsAsync(Service.Current.Id, Id);
+        await InvokeAsync(StateHasChanged);
+    }
+
+    [JSInvokable]
+    public async Task TimeUp() => await InvokeAsync(SubmitAsync);
 
     async Task SubmitAsync()
     {
-        result = await Service.SubmitQuizAsync(Service.Current.Id, Id, answers);
-        if (result.Error != "") { error = result.Error; result = null; }
+        if (stage != "running" || session == null || busy) return;
+        busy = true;
+        result = await Service.SubmitQuizAsync(session.Id, answers);
+        busy = false;
+        session = null;
+        try { await JS.InvokeVoidAsync("stQuiz.finish"); } catch (JSDisconnectedException) { }
+
+        if (result.Error != "")
+        {
+            error = result.Error;
+            stage = "error";
+            return;
+        }
+        stage = "result";
+        StateHasChanged();
     }
 
-    async Task RetryAsync() => await LoadAsync();
+    async Task BackToCheck()
+    {
+        result = null;
+        otherTabs = -1;
+        injected = Array.Empty<string>();
+        agreed = false;
+        await LoadCheckAsync();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (stage == "running" && session != null)
+            await Service.CancelQuizAsync(session.Id, "You left the quiz page");
+        try { await JS.InvokeVoidAsync("stQuiz.finish"); } catch (Exception) { }
+        self?.Dispose();
+    }
 }

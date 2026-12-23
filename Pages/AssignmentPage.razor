@@ -1,0 +1,385 @@
+@page "/assignments/{Id:int}"
+@implements IDisposable
+@inject SkillTreeService Service
+@inject FileStore Store
+@inject NavigationManager Nav
+
+<PageTitle>SkillTree · @(a?.Title ?? "Assignment")</PageTitle>
+
+<a class="as-back" href="/assignments">← All assignments</a>
+
+@if (loaded && a == null)
+{
+    <div class="card2 mt-3"><h3>Not found</h3><p class="muted">This assignment does not exist any more.</p></div>
+}
+else if (a != null)
+{
+    <section class="card2 as-head">
+        <div class="as-top">
+            <span class="pill brand">@a.TopicTitle</span>
+            @if (a.IsOpen) { <span class="pill green">Open</span> } else { <span class="pill">Closed</span> }
+            @if (a.AllowLate) { <span class="pill">Late work accepted</span> } else { <span class="pill red">No late work</span> }
+            @if (a.BlockClaude) { <span class="as-lock">Claude off until handed in</span> }
+        </div>
+        <h1 class="as-title">@a.Title</h1>
+        <div class="as-facts">
+            <span><b>Due</b> @a.DueAt.ToLocalTime().ToString("dddd d MMMM, HH:mm") <em class="@(a.IsOpen ? "" : "late")">(@SkillTreeService.DueIn(a.DueAt))</em></span>
+            <span><b>Marks</b> @a.MaxMarks</span>
+            <span><b>Teacher</b> @a.TeacherName</span>
+        </div>
+        <div class="as-text">@a.Instructions</div>
+        @if (a.HasFile)
+        {
+            <a class="btn-line as-file" href="/assignments/@a.Id/file" target="_blank" rel="noopener">
+                <svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/></svg>@a.FileName
+            </a>
+        }
+
+        @if (manage)
+        {
+            <div class="d-flex gap-3 mt-3 flex-wrap">
+                @if (!editing) { <button type="button" class="cancel-link" @onclick="StartEdit">Edit assignment</button> }
+                @if (!confirmDelete) { <button type="button" class="cancel-link" @onclick="() => confirmDelete = true">Delete</button> }
+            </div>
+            @if (confirmDelete)
+            {
+                <div class="us-inline danger" style="justify-content:flex-start">
+                    <span>Delete this assignment and all @a.Submitted handed-in work? This cannot be undone.</span>
+                    <button type="button" class="btn-brand" style="background:#a8452f;box-shadow:0 4px 0 #7a2f1f" @onclick="DeleteAsync">Delete</button>
+                    <button type="button" class="cancel-link" @onclick="() => confirmDelete = false">Keep it</button>
+                </div>
+            }
+        }
+    </section>
+
+    @if (message != "") { <div class="alert-soft @(ok ? "ok" : "bad") mt-3">@message</div> }
+
+    @if (editing)
+    {
+        <section class="card2 mt-3">
+            <div class="card2-title">Edit assignment</div>
+            <AssignmentEditor Form="editForm" Topics="topics" Busy="busy" SaveText="Save changes" CurrentFile="@a.FileName" OnSave="SaveEditAsync" OnCancel="() => editing = false" />
+        </section>
+    }
+
+    @if (Service.IsStudent)
+    {
+        @if (my?.IsGraded == true)
+        {
+            int percent = my.Marks!.Value * 100 / a.MaxMarks;
+            <section class="card2 mt-3 as-result @(percent >= 80 ? "top" : percent >= 50 ? "mid" : "low")">
+                <div class="as-ring" style="--p:@percent"><b>@my.Marks</b><small>/ @a.MaxMarks</small></div>
+                <div>
+                    <div class="card2-title" style="margin-bottom:6px">@(percent >= 80 ? "Excellent work!" : percent >= 50 ? "Good job." : "Keep going, you can do better.")</div>
+                    @if (my.Feedback != "") { <p class="as-feedback">“@my.Feedback”</p> }
+                    <small class="muted">Marked @my.GradedAt?.ToLocalTime().ToString("d MMM, HH:mm")</small>
+                </div>
+            </section>
+        }
+
+        <section class="card2 mt-3">
+            <div class="card2-title">Your work</div>
+            @if (my != null)
+            {
+                <div class="as-status @(my.IsLate ? "late" : "")">
+                    <svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+                    Handed in @my.SubmittedAt.ToLocalTime().ToString("ddd d MMM, HH:mm")@(my.IsLate ? " · late" : " · on time")
+                </div>
+                @if (my.HasFile)
+                {
+                    <div class="as-myfile">
+                        <a href="/submissions/@my.Id/file" target="_blank" rel="noopener">📎 @my.FileName</a>
+                        @if (!my.IsGraded) { <button type="button" class="cancel-link" @onclick="RemoveFileAsync">Remove file</button> }
+                    </div>
+                }
+            }
+
+            @if (my?.IsGraded == true)
+            {
+                @if (my.Text != "") { <pre class="as-answer">@my.Text</pre> }
+                <small class="muted">Marked work cannot be changed.</small>
+            }
+            else if (!a.IsOpen && !a.AllowLate && my == null)
+            {
+                <div class="alert-soft bad">The due date has passed and late work is not accepted.</div>
+            }
+            else if (!a.IsOpen && !a.AllowLate)
+            {
+                @if (my!.Text != "") { <pre class="as-answer">@my.Text</pre> }
+                <small class="muted">The due date has passed, so your work cannot be changed any more.</small>
+            }
+            else
+            {
+                @if (!a.IsOpen) { <div class="alert-soft bad">The due date has passed. You can still hand in, but your work will be marked as late.</div> }
+                <label class="form-label" for="asAnswer">Your answer</label>
+                <textarea id="asAnswer" class="form-control as-code" rows="10" maxlength="@SkillTreeService.MaxAssignmentText" @bind="answer" @bind:event="oninput"
+                          placeholder="Write your answer or paste your code here."></textarea>
+                <small class="form-hint as-hint">@answer.Length / @SkillTreeService.MaxAssignmentText</small>
+
+                <label class="form-label mt-3 d-block" for="asUpload">@(my?.HasFile == true ? "Replace your file (optional)" : "Attach a file (optional)")</label>
+                <InputFile id="asUpload" class="form-control" accept="@FileStore.SubmissionAccept" OnChange="FileChosen" />
+                <small class="form-hint as-hint">PDF, Word, PowerPoint, Excel, ZIP, PNG, JPG, TXT, CS or MD, up to 10 MB. Only you and your teachers can open it.</small>
+
+                <div class="mt-3">
+                    <button type="button" class="btn-green" disabled="@busy" @onclick="SubmitAsync">@(busy ? "Sending…" : my == null ? "Hand in" : "Update my work")</button>
+                </div>
+            }
+        </section>
+    }
+    else if (Service.Can("Assignments.Manage"))
+    {
+        <div class="stats mt-3">
+            <div class="stat"><small>Handed in</small><strong>@rows.Count(r => r.Submission != null) <span>/ @rows.Count</span></strong></div>
+            <div class="stat"><small>Late</small><strong>@rows.Count(r => r.Submission?.IsLate == true)</strong></div>
+            <div class="stat"><small>Marked</small><strong>@rows.Count(r => r.Submission?.IsGraded == true)</strong></div>
+            <div class="stat"><small>Average</small><strong>@(AverageText())</strong></div>
+        </div>
+
+        <div class="filters">
+            @foreach (var f in new[] { ("tomark", "To mark"), ("missing", "Not handed in"), ("marked", "Marked"), ("all", "Everyone") })
+            {
+                var key = f.Item1;
+                <button type="button" class="filter @(show == key ? "on" : "")" @onclick="() => show = key">@f.Item2</button>
+            }
+        </div>
+
+        @foreach (var r in Shown())
+        {
+            var row = r;
+            var sub = row.Submission;
+            <section class="card2 as-mark">
+                <div class="as-mark-head">
+                    <b>@row.StudentName</b>
+                    @if (sub == null) { <span class="pill red">Not handed in</span> }
+                    else
+                    {
+                        <span class="pill @(sub.IsLate ? "amber" : "green")">@(sub.IsLate ? "Late" : "On time")</span>
+                        <small class="muted">@sub.SubmittedAt.ToLocalTime().ToString("ddd d MMM, HH:mm")</small>
+                        @if (sub.IsGraded) { <b class="as-score" style="margin-left:auto">@sub.Marks/@a.MaxMarks</b> }
+                    }
+                </div>
+                @if (sub != null)
+                {
+                    @if (sub.HasFile) { <a class="as-myfile" href="/submissions/@sub.Id/file" target="_blank" rel="noopener">📎 @sub.FileName</a> }
+                    @if (sub.Text != "") { <pre class="as-answer">@sub.Text</pre> }
+                    @if (manage)
+                    {
+                        <div class="as-grade">
+                            <div>
+                                <label class="form-label">Marks (0–@a.MaxMarks)</label>
+                                <input class="form-control" type="number" min="0" max="@a.MaxMarks" @bind="marks[sub.Id]" />
+                            </div>
+                            <div class="grow">
+                                <label class="form-label">Feedback for @SkillTreeService.ShortName(row.StudentName)</label>
+                                <input class="form-control" maxlength="2000" @bind="feedback[sub.Id]" placeholder="What was good, what to improve" />
+                            </div>
+                            <button type="button" class="btn-brand" @onclick="() => GradeAsync(sub.Id)">@(sub.IsGraded ? "Update" : "Save marks")</button>
+                        </div>
+                    }
+                    else if (sub.IsGraded && sub.Feedback != "")
+                    {
+                        <p class="dbt-a">@sub.Feedback</p>
+                    }
+                }
+            </section>
+        }
+        @if (!Shown().Any())
+        {
+            <div class="card2"><p class="muted" style="margin:0">@(show == "tomark" ? "Nothing waiting to be marked." : "Nobody here.")</p></div>
+        }
+    }
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    Assignment? a;
+    Submission? my;
+    List<SubmissionRow> rows = new();
+    List<Topic> topics = new();
+    AssignmentForm editForm = new();
+    Dictionary<int, int> marks = new();
+    Dictionary<int, string> feedback = new();
+    IBrowserFile? upload;
+    string answer = "", message = "", show = "tomark";
+    bool loaded, ok, busy, editing, confirmDelete, manage;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        Service.Changed -= OnChanged;
+        Service.Changed += OnChanged;
+        await Service.StartAsync();
+        topics = await Service.GetTopicsAsync();
+        await LoadAsync();
+        answer = my?.Text ?? "";
+        loaded = true;
+    }
+
+    async Task LoadAsync()
+    {
+        a = await Service.GetAssignmentAsync(Id);
+        if (a == null) return;
+        manage = Service.CanManageAssignment(a);
+        if (Service.IsStudent)
+        {
+            my = await Service.GetMySubmissionAsync(Id);
+        }
+        else if (Service.Can("Assignments.Manage"))
+        {
+            rows = await Service.GetSubmissionRowsAsync(Id);
+            foreach (var r in rows.Where(r => r.Submission != null))
+            {
+                marks.TryAdd(r.Submission!.Id, r.Submission.Marks ?? 0);
+                feedback.TryAdd(r.Submission.Id, r.Submission.Feedback);
+            }
+        }
+    }
+
+    IEnumerable<SubmissionRow> Shown() => show switch
+    {
+        "tomark" => rows.Where(r => r.Submission != null && !r.Submission.IsGraded),
+        "missing" => rows.Where(r => r.Submission == null),
+        "marked" => rows.Where(r => r.Submission?.IsGraded == true),
+        _ => rows
+    };
+
+    string AverageText()
+    {
+        var graded = rows.Where(r => r.Submission?.IsGraded == true).ToList();
+        if (graded.Count == 0 || a == null) return "–";
+        return Math.Round(graded.Average(r => 100.0 * r.Submission!.Marks!.Value / a.MaxMarks)) + "%";
+    }
+
+    void Report(string error, string okText)
+    {
+        ok = error == "";
+        message = ok ? okText : error;
+    }
+
+    // ---------- student ----------
+    void FileChosen(InputFileChangeEventArgs e)
+    {
+        upload = null;
+        message = "";
+        string ext = Path.GetExtension(e.File.Name).ToLowerInvariant();
+        if (!FileStore.SubmissionTypes.Contains(ext)) { Report("Allowed files: PDF, Word, PowerPoint, Excel, ZIP, PNG, JPG, TXT, CS or MD.", ""); return; }
+        if (e.File.Size > FileStore.MaxSubmissionBytes) { Report("The file is bigger than 10 MB.", ""); return; }
+        upload = e.File;
+    }
+
+    async Task SubmitAsync()
+    {
+        busy = true;
+        message = "";
+        string stored = "", name = "";
+        try
+        {
+            if (upload != null)
+            {
+                await using Stream stream = upload.OpenReadStream(FileStore.MaxSubmissionBytes);
+                var saved = await Store.SaveSubmissionAsync(stream, upload.Name);
+                if (saved.Error != "") { Report(saved.Error, ""); return; }
+                stored = saved.Stored;
+                name = upload.Name;
+            }
+            bool first = my == null;
+            var result = await Service.SubmitAsync(Id, answer, stored, name);
+            if (result.Error != "")
+            {
+                if (stored != "") Store.DeleteSubmission(stored);
+                Report(result.Error, "");
+                return;
+            }
+            if (result.OldFile != "") Store.DeleteSubmission(result.OldFile);
+            upload = null;
+            await LoadAsync();
+            Report("", first ? "Handed in! Your teacher has been told." : "Your work was updated.");
+        }
+        catch (Exception)
+        {
+            if (stored != "") Store.DeleteSubmission(stored);
+            Report("The upload did not work. Please try again.", "");
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    async Task RemoveFileAsync()
+    {
+        Report(await Service.RemoveMyFileAsync(Id), "The file was removed.");
+        await LoadAsync();
+    }
+
+    // ---------- teacher ----------
+    void StartEdit()
+    {
+        if (a == null) return;
+        editing = true;
+        message = "";
+        editForm = new AssignmentForm
+        {
+            TopicId = a.TopicId, Title = a.Title, Instructions = a.Instructions, Due = a.DueAt.ToLocalTime(),
+            MaxMarks = a.MaxMarks, BlockClaude = a.BlockClaude, AllowLate = a.AllowLate
+        };
+    }
+
+    async Task SaveEditAsync(IBrowserFile? pdf)
+    {
+        if (a == null) return;
+        busy = true;
+        string stored = a.StoredName, name = a.FileName;
+        bool uploaded = false;
+        try
+        {
+            if (pdf != null)
+            {
+                await using Stream stream = pdf.OpenReadStream(FileStore.MaxBytes);
+                var saved = await Store.SavePdfAsync(stream);
+                if (saved.Error != "") { Report(saved.Error, ""); return; }
+                stored = saved.Stored;
+                name = pdf.Name;
+                uploaded = true;
+            }
+            var result = await Service.UpdateAssignmentAsync(Id, editForm, uploaded ? stored : "", name);
+            if (result.Error != "")
+            {
+                if (uploaded) Store.Delete(stored);
+                Report(result.Error, "");
+                return;
+            }
+            if (result.OldFile != "") Store.Delete(result.OldFile);
+            editing = false;
+            await LoadAsync();
+            Report("", "Assignment saved.");
+        }
+        catch (Exception)
+        {
+            if (uploaded) Store.Delete(stored);
+            Report("The upload did not work. Please try again.", "");
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    async Task DeleteAsync()
+    {
+        string error = await Service.DeleteAssignmentAsync(Id);
+        if (error != "") { confirmDelete = false; Report(error, ""); return; }
+        Nav.NavigateTo("/assignments");
+    }
+
+    async Task GradeAsync(int submissionId)
+    {
+        Report(await Service.GradeAsync(submissionId, marks.GetValueOrDefault(submissionId), feedback.GetValueOrDefault(submissionId) ?? ""),
+               "Marks saved. The student was notified.");
+        if (ok) await LoadAsync();
+    }
+
+    void OnChanged() => InvokeAsync(async () => { await LoadAsync(); StateHasChanged(); });
+
+    public void Dispose() => Service.Changed -= OnChanged;
+}

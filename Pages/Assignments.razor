@@ -1,0 +1,220 @@
+@page "/assignments"
+@implements IDisposable
+@inject SkillTreeService Service
+@inject FileStore Store
+@inject NavigationManager Nav
+
+<PageTitle>SkillTree · Assignments</PageTitle>
+
+@if (Service.IsStudent)
+{
+    <div class="pg-head">
+        <div class="hm-kick">Assignments</div>
+        <h1 class="pg-title">Hand in your <em>best work.</em></h1>
+        <p class="pg-sub">Tasks from your teachers. Hand in before the due date, then your marks and feedback appear here.</p>
+    </div>
+
+    <div class="stats">
+        <div class="stat"><small>To do</small><strong>@mine.Count(r => r.State == "todo")</strong></div>
+        <div class="stat"><small>Handed in</small><strong>@mine.Count(r => r.Mine != null)</strong></div>
+        <div class="stat"><small>Marked</small><strong>@mine.Count(r => r.State == "graded")</strong></div>
+        <div class="stat"><small>Average marks</small><strong>@(Average() == null ? "–" : Average() + "%")</strong></div>
+    </div>
+
+    <div class="filters">
+        @foreach (var f in new[] { ("todo", "To do"), ("submitted", "Handed in"), ("graded", "Marked"), ("all", "All") })
+        {
+            var key = f.Item1;
+            <button type="button" class="filter @(filter == key ? "on" : "")" @onclick="() => filter = key">@f.Item2</button>
+        }
+    </div>
+
+    <div class="as-grid">
+        @foreach (var r in mine.Where(r => filter == "all" || r.State == filter || (filter == "todo" && r.State == "missed")))
+        {
+            var a = r.Assignment;
+            <a class="as-card @r.State" href="/assignments/@a.Id">
+                <div class="as-top">
+                    <span class="pill brand">@a.TopicTitle</span>
+                    @StateChip(r)
+                </div>
+                <h3>@a.Title</h3>
+                <div class="as-due @(r.State == "todo" && !a.IsOpen ? "late" : "")">
+                    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                    @a.DueAt.ToLocalTime().ToString("ddd d MMM, HH:mm") · @SkillTreeService.DueIn(a.DueAt)
+                </div>
+                <div class="as-foot">
+                    <span>@a.MaxMarks marks · @a.TeacherName</span>
+                    @if (r.Mine?.IsGraded == true) { <b class="as-score">@r.Mine.Marks/@a.MaxMarks</b> }
+                    else if (r.State == "todo" && a.BlockClaude) { <span class="as-lock" title="Claude is switched off until you hand this in">Claude off</span> }
+                </div>
+            </a>
+        }
+    </div>
+    @if (!mine.Any(r => filter == "all" || r.State == filter || (filter == "todo" && r.State == "missed")))
+    {
+        <div class="card2"><p class="muted" style="margin:0">@(filter == "todo" ? "Nothing to do right now. Well done!" : "Nothing here yet.")</p></div>
+    }
+}
+else if (Service.Can("Assignments.Manage"))
+{
+    <div class="pg-head">
+        <div class="hm-kick">Assignments</div>
+        <h1 class="pg-title">Set the work, <em>mark it fast.</em></h1>
+        <p class="pg-sub">Give an assignment to every student, follow who handed in, and give marks and feedback. Students are notified each step.</p>
+    </div>
+
+    @if (message != "") { <div class="alert-soft @(ok ? "ok" : "bad")">@message</div> }
+
+    @if (Service.Can("Assignments.Create"))
+    {
+        @if (!showForm)
+        {
+            <button type="button" class="btn-brand mb-3" @onclick="OpenForm">+ New assignment</button>
+        }
+        else
+        {
+            <div class="card2 mb-4">
+                <div class="card2-title">New assignment</div>
+                <AssignmentEditor Form="form" Topics="topics" Busy="busy" SaveText="Give assignment" OnSave="CreateAsync" OnCancel="() => showForm = false" />
+            </div>
+        }
+    }
+
+    <div class="stats">
+        <div class="stat"><small>Assignments</small><strong>@all.Count</strong></div>
+        <div class="stat"><small>Open now</small><strong>@all.Count(a => a.IsOpen)</strong></div>
+        <div class="stat"><small>Waiting to be marked</small><strong>@all.Where(Mine).Sum(a => a.Submitted - a.Graded)</strong></div>
+        <div class="stat"><small>Students</small><strong>@students</strong></div>
+    </div>
+
+    <div class="as-grid">
+        @foreach (var a in all)
+        {
+            int toMark = a.Submitted - a.Graded;
+            <a class="as-card staff" href="/assignments/@a.Id">
+                <div class="as-top">
+                    <span class="pill brand">@a.TopicTitle</span>
+                    @if (a.IsOpen) { <span class="pill green">Open</span> } else { <span class="pill">Closed</span> }
+                    @if (a.BlockClaude) { <span class="as-lock">Claude off</span> }
+                </div>
+                <h3>@a.Title</h3>
+                <div class="as-due"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>@a.DueAt.ToLocalTime().ToString("ddd d MMM, HH:mm") · @SkillTreeService.DueIn(a.DueAt)</div>
+                <div class="as-meter"><div style="width:@(students == 0 ? 0 : Math.Min(100, a.Submitted * 100 / students))%"></div></div>
+                <div class="as-foot">
+                    <span>@a.Submitted / @students handed in · @a.TeacherName</span>
+                    @if (toMark > 0 && Mine(a)) { <b class="as-tomark">@toMark to mark</b> }
+                </div>
+            </a>
+        }
+    </div>
+    @if (all.Count == 0)
+    {
+        <div class="card2"><p class="muted" style="margin:0">No assignments yet.@(Service.Can("Assignments.Create") ? " Press New assignment to give the first one." : "")</p></div>
+    }
+}
+else
+{
+    <div class="card2"><h3>Assignments</h3><p class="not-allowed">Access denied.</p></div>
+}
+
+@code {
+    List<AssignmentRow> mine = new();
+    List<Assignment> all = new();
+    List<Topic> topics = new();
+    AssignmentForm form = new();
+    int students;
+    string filter = "todo";
+    bool showForm, busy, ok;
+    string message = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Service.Changed += OnChanged;
+        await Service.StartAsync();
+        topics = await Service.GetTopicsAsync();
+        if (topics.Count > 0) form.TopicId = topics[0].Id;
+        await LoadAsync();
+    }
+
+    async Task LoadAsync()
+    {
+        if (Service.IsStudent)
+        {
+            mine = await Service.GetMyAssignmentsAsync();
+        }
+        else
+        {
+            all = await Service.GetAssignmentsAsync();
+            students = (await Service.GetStudentsAsync()).Count;
+        }
+    }
+
+    bool Mine(Assignment a) => Service.CanManageAssignment(a);
+
+    void OpenForm()
+    {
+        showForm = true;
+        message = "";
+    }
+
+    int? Average()
+    {
+        var graded = mine.Where(r => r.Mine?.IsGraded == true).ToList();
+        if (graded.Count == 0) return null;
+        return (int)Math.Round(graded.Average(r => 100.0 * r.Mine!.Marks!.Value / r.Assignment.MaxMarks));
+    }
+
+    RenderFragment StateChip(AssignmentRow r) => r.State switch
+    {
+        "graded" => @<span class="pill green">Marked</span>,
+        "submitted" => r.Mine!.IsLate ? @<span class="pill amber">Handed in late</span> : @<span class="pill green">Handed in</span>,
+        "missed" => @<span class="pill red">Missed</span>,
+        _ => r.Assignment.IsOpen ? @<span class="pill amber">To do</span> : @<span class="pill red">Overdue</span>
+    };
+
+    async Task CreateAsync(IBrowserFile? pdf)
+    {
+        busy = true;
+        message = "";
+        string stored = "", name = "";
+        try
+        {
+            if (pdf != null)
+            {
+                await using Stream stream = pdf.OpenReadStream(FileStore.MaxBytes);
+                var saved = await Store.SavePdfAsync(stream);
+                if (saved.Error != "") { Report(saved.Error); return; }
+                stored = saved.Stored;
+                name = pdf.Name;
+            }
+            var result = await Service.CreateAssignmentAsync(form, stored, name);
+            if (result.Error != "")
+            {
+                if (stored != "") Store.Delete(stored);
+                Report(result.Error);
+                return;
+            }
+            Nav.NavigateTo("/assignments/" + result.Id);
+        }
+        catch (Exception)
+        {
+            if (stored != "") Store.Delete(stored);
+            Report("The upload did not work. Please try again.");
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    void Report(string error)
+    {
+        ok = error == "";
+        message = error;
+    }
+
+    void OnChanged() => InvokeAsync(async () => { await LoadAsync(); StateHasChanged(); });
+
+    public void Dispose() => Service.Changed -= OnChanged;
+}

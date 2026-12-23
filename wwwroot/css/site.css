@@ -5,7 +5,7 @@
    Base text is 17px, small text is never smaller than 14px.
    ============================================================ */
 
-   :root {
+:root {
     --ink: #1f2933;
     --muted: #55616c;
     --bg: #f6f4ef;
@@ -346,3 +346,8 @@ a.mat:hover { background: var(--soft); color: var(--ink); }
 .auth-logo { margin-bottom: 1.4rem; }
 .auth-name { color: #fff; font-size: 2.6rem; font-weight: 800; letter-spacing: .5px; line-height: 1.1; }
 .auth-course { color: #e9b44c; font-size: 1.1rem; margin-top: .6rem; }
+
+.note { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: .8rem 1rem; margin-bottom: .7rem; }
+.note summary { cursor: pointer; display: flex; justify-content: space-between; gap: 1rem; align-items: center; }
+.note summary small { color: var(--muted); }
+.note-body { white-space: pre-wrap; line-height: 1.65; margin: .8rem 0; }

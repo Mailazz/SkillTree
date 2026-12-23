@@ -1,0 +1,157 @@
+@page "/questions"
+@page "/questions/{TopicId:int}"
+@inject SkillTreeService Service
+@inject NavigationManager Nav
+
+<PageTitle>SkillTree · Question bank</PageTitle>
+
+@if (!Service.Can("Quizzes.Manage"))
+{
+    <div class="card2"><h3>Teachers only</h3><p class="not-allowed">Access denied.</p></div>
+}
+else
+{
+    <div class="pg-head">
+        <div class="hm-kick">Question bank</div>
+        <h1 class="pg-title">Many questions, <em>5 per try.</em></h1>
+        <p class="pg-sub">Every quiz attempt picks @SkillTreeService.QuizSize random questions from the bank, and avoids the questions of the last try. The more questions, the less a student sees the same ones.</p>
+    </div>
+
+    <div class="qb-topics">
+        @foreach (var t in topics)
+        {
+            <a class="qb-topic @(t.Id == topicId ? "on" : "")" href="/questions/@t.Id">
+                <b>@t.Title</b><small>@counts.GetValueOrDefault(t.Id) questions</small>
+            </a>
+        }
+    </div>
+
+    @if (topic != null)
+    {
+        <div class="qb-grid">
+            <div class="card2">
+                <div class="card2-title">@topic.Title <span class="rd-count">@bank.Count questions</span></div>
+                @if (bank.Count < 10)
+                {
+                    <div class="alert-soft bad">Add at least 10 questions, so students get a different set after a failed try.</div>
+                }
+                @foreach (var q in bank)
+                {
+                    var item = q;
+                    <div class="qb-q @(editId == item.Id ? "edit" : "")">
+                        <div class="qb-q-top">
+                            <span class="pill @(item.Source == "ai" ? "amber" : item.Source == "teacher" ? "brand" : "")">@(item.Source == "ai" ? "Claude" : item.Source == "teacher" ? "Teacher" : "Course")</span>
+                            <b>@item.Text</b>
+                        </div>
+                        <ol type="A">
+                            @for (int i = 0; i < 4; i++)
+                            {
+                                <li class="@(i == item.Correct ? "right" : "")">@item.Options[i]</li>
+                            }
+                        </ol>
+                        <div class="qb-actions">
+                            <button type="button" class="cancel-link" @onclick="() => Edit(item)">Edit</button>
+                            <button type="button" class="cancel-link" @onclick="() => DeleteAsync(item.Id)">Delete</button>
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <div>
+                <div class="card2 side-card qb-form">
+                    <div class="card2-title">@(editId == 0 ? "Add a question" : "Edit question")</div>
+                    @if (message != "") { <div class="alert-soft @(ok ? "ok" : "bad")">@message</div> }
+                    <label class="form-label" for="qbText">Question</label>
+                    <textarea id="qbText" class="form-control mb-2" rows="3" maxlength="500" @bind="text"></textarea>
+                    @for (int i = 0; i < 4; i++)
+                    {
+                        int n = i;
+                        <div class="qb-opt">
+                            <input type="radio" name="qbCorrect" checked="@(correct == n)" @onchange="() => correct = n" title="Mark as the correct answer" />
+                            <input class="form-control" maxlength="250" placeholder="Option @((char)('A' + n))" value="@options[n]" @onchange="e => options[n] = e.Value?.ToString() ?? string.Empty" />
+                        </div>
+                    }
+                    <small class="form-hint">Pick the circle next to the correct option.</small>
+                    <div class="d-flex gap-2 mt-3">
+                        <button type="button" class="btn-brand" @onclick="SaveAsync">@(editId == 0 ? "Add question" : "Save changes")</button>
+                        @if (editId != 0) { <button type="button" class="btn-line" @onclick="Clear">Cancel</button> }
+                    </div>
+                </div>
+
+                <div class="card2 qb-claude">
+                    <div class="card2-title">Let Claude write questions</div>
+                    <p class="muted" style="font-size:.92rem">Connect Claude to SkillTree from <a href="/profile#claude">My profile</a>. Then ask, for example:</p>
+                    <code>Add 20 new multiple-choice questions about @topic.Title to the SkillTree question bank. Mix easy and hard ones.</code>
+                    <p class="muted" style="font-size:.85rem;margin-top:10px">Claude uses the add_questions tool. Duplicates and questions without exactly 4 different options are skipped.</p>
+                </div>
+            </div>
+        </div>
+    }
+}
+
+@code {
+    [Parameter] public int TopicId { get; set; }
+
+    List<Topic> topics = new();
+    Dictionary<int, int> counts = new();
+    Topic? topic;
+    int topicId;
+    List<Question> bank = new();
+    int editId, correct;
+    string text = "", message = "";
+    string[] options = new string[4] { "", "", "", "" };
+    bool ok;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await Service.StartAsync();
+        topics = await Service.GetTopicsAsync();
+        topicId = TopicId != 0 ? TopicId : (topics.FirstOrDefault()?.Id ?? 0);
+        topic = topics.FirstOrDefault(t => t.Id == topicId);
+        Clear();
+        message = "";
+        await LoadAsync();
+    }
+
+    async Task LoadAsync()
+    {
+        counts = await Service.CountQuestionsAsync();
+        bank = topic == null ? new List<Question>() : await Service.GetQuestionBankAsync(topic.Id);
+    }
+
+    void Edit(Question q)
+    {
+        editId = q.Id;
+        text = q.Text;
+        options = q.Options.ToArray();
+        correct = q.Correct;
+        message = "";
+    }
+
+    void Clear()
+    {
+        editId = 0;
+        text = "";
+        options = new string[4] { "", "", "", "" };
+        correct = 0;
+    }
+
+    async Task SaveAsync()
+    {
+        if (topic == null) return;
+        string error = await Service.SaveQuestionAsync(topic.Id, editId, text, options.ToList(), correct);
+        ok = error == "";
+        message = ok ? (editId == 0 ? "Question added." : "Question saved.") : error;
+        if (ok) Clear();
+        await LoadAsync();
+    }
+
+    async Task DeleteAsync(int id)
+    {
+        await Service.DeleteQuestionAsync(id);
+        if (editId == id) Clear();
+        ok = true;
+        message = "Question deleted.";
+        await LoadAsync();
+    }
+}

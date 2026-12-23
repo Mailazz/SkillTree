@@ -1,46 +1,22 @@
 using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
 
 namespace SkillTree.Models;
 
-/// <summary>One box on the map.</summary>
 public class Topic
 {
     public int Id { get; set; }
+    public int PathId { get; set; } = 1;
     public string Title { get; set; } = "";
     public string WeekLabel { get; set; } = "";
     public string Subtitle { get; set; } = "";           // short line under the title on the map
     public string Description { get; set; } = "";
     public int EstimatedHours { get; set; } = 2;
 
-    /// <summary>Ids of the topics that must be completed before this one opens.</summary>
+    [NotMapped]
     public List<int> Needs { get; set; } = new();
 }
 
-/// <summary>One page of the learning material of a topic.</summary>
-public class LessonPage
-{
-    public string Heading { get; set; } = "";
-    public string Body { get; set; } = "";
-
-    public LessonPage() { }
-
-    public LessonPage(string heading, string body)
-    {
-        Heading = heading;
-        Body = body;
-    }
-}
-
-public class Question
-{
-    public int Id { get; set; }
-    public int TopicId { get; set; }
-    public string Text { get; set; } = "";
-    public List<string> Options { get; set; } = new();
-    public int Correct { get; set; }                  // number of the right option: 0, 1, 2 or 3
-}
-
-/// <summary>Data of the add / edit topic form (with validation rules).</summary>
 public class TopicForm
 {
     [Required(ErrorMessage = "Please enter a title.")]

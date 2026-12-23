@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forgot password · SkillTree</title>
+<link rel="icon" href="data:,">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f6f3ec;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#17332a}
+  .card{width:100%;max-width:420px;background:#fffdf8;border:1px solid #e6dfcf;border-radius:22px;padding:34px 32px;box-shadow:0 12px 40px rgba(23,51,42,.08);margin:20px}
+  .brand{font-family:Georgia,serif;font-size:28px;font-weight:700;margin:0 0 6px}
+  h1{font-family:Georgia,serif;font-size:22px;margin:0 0 8px}
+  p.lead{color:#5d6b64;margin:0 0 20px;line-height:1.5}
+  label{display:block;font-weight:600;font-size:14px;margin:14px 0 6px}
+  input{width:100%;padding:12px 14px;border:1px solid #d9d1bf;border-radius:12px;font-size:15px;background:#fff}
+  input:focus{outline:none;border-color:#3d7a4f;box-shadow:0 0 0 3px rgba(61,122,79,.15)}
+  .btn{width:100%;margin-top:20px;padding:13px;border:0;border-radius:12px;background:#17332a;color:#fff;font-size:15px;font-weight:600;cursor:pointer}
+  .msg{display:none;padding:12px 14px;border-radius:12px;margin:0 0 14px;line-height:1.45}
+  .msg.err{display:block;background:#fbeee0;color:#8a4b12;border:1px solid #efd4b4}
+  .msg.ok{display:block;background:#e7f3ea;color:#20593a;border:1px solid #c6e2cd}
+  .hint{font-size:13px;color:#6b7771;margin-top:6px}
+  .foot{margin-top:18px;text-align:center;font-size:14px}
+  a{color:#2f6b43}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="brand">SkillTree</div>
+  <h1>Forgot your password?</h1>
+  <p class="lead">Enter the email of your SkillTree account. We will email you a 6-digit code to set a new password.</p>
+  <div id="msg" class="msg"></div>
+  <form method="post" action="/forgot/submit">
+    <label for="email">Email</label>
+    <input id="email" name="Email" type="email" required maxlength="100" autocomplete="email">
+    <button class="btn" type="submit">Send me a code</button>
+  </form>
+  <p class="foot"><a href="/reset">I already have a code</a> · <a href="/login">Back to log in</a></p>
+</div>
+<script>
+  var q = new URLSearchParams(location.search);
+  if (q.get('email')) document.getElementById('email').value = q.get('email');
+  if (q.get('error')) { var m = document.getElementById('msg'); m.textContent = q.get('error'); m.className = 'msg err'; }
+</script>
+</body>
+</html>

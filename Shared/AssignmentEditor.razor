@@ -1,0 +1,80 @@
+@* Form used to give a new assignment and to change one. The parent saves it. *@
+
+<div class="as-form">
+    <div class="row g-3">
+        <div class="col-md-4">
+            <label class="form-label" for="asTopic">Topic</label>
+            <select id="asTopic" class="form-select" @bind="Form.TopicId">
+                @foreach (var t in Topics) { <option value="@t.Id">@t.Title</option> }
+            </select>
+        </div>
+        <div class="col-md-8">
+            <label class="form-label" for="asTitle">Title</label>
+            <input id="asTitle" class="form-control" maxlength="150" @bind="Form.Title" placeholder="For example: Design a BankAccount class" />
+        </div>
+        <div class="col-md-4">
+            <label class="form-label" for="asDue">Due</label>
+            <input id="asDue" class="form-control" type="datetime-local" @bind="Form.Due" @bind:format="yyyy-MM-ddTHH:mm" />
+        </div>
+        <div class="col-md-2">
+            <label class="form-label" for="asMarks">Marks</label>
+            <input id="asMarks" class="form-control" type="number" min="1" max="100" @bind="Form.MaxMarks" />
+        </div>
+        <div class="col-md-6">
+            <label class="form-label" for="asPdf">PDF for the students (optional)</label>
+            <InputFile id="asPdf" class="form-control" accept=".pdf,application/pdf" OnChange="Chosen" />
+            @if (CurrentFile != "" && picked == null) { <small class="form-hint">Now attached: @CurrentFile. Choose a new PDF to replace it.</small> }
+        </div>
+        <div class="col-12">
+            <label class="form-label" for="asText">Instructions</label>
+            <textarea id="asText" class="form-control" rows="6" maxlength="4000" @bind="Form.Instructions" @bind:event="oninput"
+                      placeholder="What should the students do? Steps, rules, what to hand in."></textarea>
+            <small class="form-hint as-hint">@Form.Instructions.Length / 4000</small>
+        </div>
+        <div class="col-12 as-switches">
+            <label class="as-switch">
+                <input type="checkbox" @bind="Form.BlockClaude" />
+                <span><b>Switch Claude off until the student hands in</b><small>Students cannot use Claude for any help while this assignment is open and their work is not handed in.</small></span>
+            </label>
+            <label class="as-switch">
+                <input type="checkbox" @bind="Form.AllowLate" />
+                <span><b>Accept late work</b><small>Work handed in after the due date is accepted and marked as late.</small></span>
+            </label>
+        </div>
+    </div>
+    <div class="d-flex gap-2 mt-3 flex-wrap align-items-center">
+        <button type="button" class="btn-brand" disabled="@Busy" @onclick="SaveAsync">@(Busy ? "Saving…" : SaveText)</button>
+        @if (OnCancel.HasDelegate) { <button type="button" class="btn-line" @onclick="OnCancel">Cancel</button> }
+        @if (fileError != "") { <span class="as-err">@fileError</span> }
+    </div>
+</div>
+
+@code {
+    [Parameter] public AssignmentForm Form { get; set; } = new();
+    [Parameter] public List<Topic> Topics { get; set; } = new();
+    [Parameter] public string SaveText { get; set; } = "Give assignment";
+    [Parameter] public string CurrentFile { get; set; } = "";
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback<IBrowserFile?> OnSave { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    IBrowserFile? picked;
+    string fileError = "";
+
+    void Chosen(InputFileChangeEventArgs e)
+    {
+        fileError = "";
+        picked = null;
+        if (!e.File.Name.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) { fileError = "Please choose a PDF file."; return; }
+        if (e.File.Size > FileStore.MaxBytes) { fileError = "The PDF is bigger than 20 MB."; return; }
+        picked = e.File;
+    }
+
+    async Task SaveAsync()
+    {
+        if (fileError != "") return;
+        await OnSave.InvokeAsync(picked);
+    }
+
+    public void Clear() => picked = null;
+}

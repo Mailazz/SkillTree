@@ -1,0 +1,125 @@
+@inject SkillTreeService Service
+
+<div class="card2 mt-3">
+    <div class="card2-title">Class notes @if (Service.IsStudent && notes.Count > 0) { <span class="rd-count">@notes.Count(n => Confirmed(n.Id)) / @notes.Count read</span> }</div>
+
+    @if (notes.Count == 0)
+    {
+        <small style="color:var(--muted)">No class notes have been added for this topic yet.</small>
+    }
+
+    @foreach (var n in notes)
+    {
+        int noteId = n.Id;
+        <details class="note">
+            <summary @onclick="() => OpenedAsync(noteId)">
+                <strong>@n.Title</strong>
+                <small>@n.CreatedAt.ToLocalTime().ToString("d MMM yyyy")@(Service.IsStudent && Confirmed(noteId) ? " · ✓ read" : "")</small>
+            </summary>
+            <div class="note-body">@n.Body</div>
+            @if (Service.IsStudent)
+            {
+                <label class="rd-check @(Confirmed(noteId) ? "on" : "")">
+                    <input type="checkbox" checked="@Confirmed(noteId)" disabled="@(!Opened(noteId) || Service.IsPreview)" @onchange="e => TickAsync(noteId, e.Value)" />
+                    I have read these notes
+                </label>
+            }
+            @if (CanAdd)
+            {
+                <button type="button" class="btn-line" @onclick="() => Remove(n.Id)">Delete notes</button>
+            }
+        </details>
+    }
+
+    @if (CanAdd)
+    {
+        <div class="hint-box" style="margin-top:1rem">
+            <strong>Add class notes for your students</strong>
+            <div class="mt-2">
+                <label class="form-label" for="noteTitle">Title</label>
+                <input id="noteTitle" class="form-control mb-2" @bind="title" @bind:event="oninput" placeholder="For example: Lecture 4 summary" maxlength="150" />
+                <label class="form-label" for="noteBody">Notes</label>
+                <textarea id="noteBody" class="form-control mb-2" rows="8" @bind="body" @bind:event="oninput" placeholder="Write or paste the class notes here..."></textarea>
+                <small style="color:var(--muted)">Up to 8000 characters. For long material, upload a PDF instead.</small>
+            </div>
+            <button type="button" class="btn-brand mt-2" @onclick="Add">Save notes</button>
+            @if (message != "")
+            {
+                <div class="alert-soft @(isError ? "bad" : "ok")" style="margin-top:.6rem">@message</div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int TopicId { get; set; }
+
+    List<TopicNote> notes = new();
+    string title = "";
+    string body = "";
+    string message = "";
+    bool isError;
+
+    bool CanAdd => Service.Can("Materials.Upload") && !Service.IsPreview;
+
+    [Parameter] public EventCallback Changed { get; set; }
+
+    ReadingSummary reading = new();
+
+    bool Opened(int id) => reading.Items.Any(i => i.Kind == "note" && i.Id == id && i.Opened);
+    bool Confirmed(int id) => reading.Items.Any(i => i.Kind == "note" && i.Id == id && i.Confirmed);
+
+    async Task LoadReadingAsync()
+    {
+        if (Service.IsStudent) reading = await Service.GetReadingAsync(Service.Current.Id, TopicId);
+    }
+
+    async Task OpenedAsync(int id)
+    {
+        if (!Service.IsStudent || Opened(id)) return;
+        await Service.OpenMaterialAsync(TopicId, "note", id);
+        await LoadReadingAsync();
+    }
+
+    async Task TickAsync(int id, object? value)
+    {
+        string error = await Service.ConfirmMaterialAsync(TopicId, "note", id, value is bool b && b);
+        if (error != "") { isError = true; message = error; }
+        await LoadReadingAsync();
+        await Changed.InvokeAsync();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        notes = await Service.GetNotesAsync(TopicId);
+        await LoadReadingAsync();
+    }
+
+    async Task Add()
+    {
+        string error = await Service.AddNoteAsync(TopicId, title, body);
+        if (error != "")
+        {
+            isError = true;
+            message = error;
+            return;
+        }
+        title = "";
+        body = "";
+        isError = false;
+        message = "The notes are saved. Your students can see them now.";
+        notes = await Service.GetNotesAsync(TopicId);
+    }
+
+    async Task Remove(int id)
+    {
+        string error = await Service.DeleteNoteAsync(id);
+        if (error != "")
+        {
+            isError = true;
+            message = error;
+            return;
+        }
+        notes = await Service.GetNotesAsync(TopicId);
+    }
+}

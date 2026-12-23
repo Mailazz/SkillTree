@@ -1,0 +1,98 @@
+@page "/jwt-login"
+@layout AuthLayout
+@inject IHttpClientFactory Http
+@inject NavigationManager Nav
+@inject JwtSession Session
+
+<div class="auth-body">
+    <div class="card2" style="width:100%;max-width:440px">
+        <div class="auth-brand" style="margin-bottom:.5rem">SkillTree</div>
+        <h2>JWT login</h2>
+        <p style="color:var(--muted)">Enter your SkillTree email and password. The server checks them and sends back a signed JWT token.</p>
+
+        <form @onsubmit="LoginAsync">
+            <label class="form-label" for="jemail">Email</label>
+            <input id="jemail" class="form-control mb-3" type="email" @bind="email" @bind:event="oninput" autocomplete="off" />
+
+            <label class="form-label" for="jpass">Password</label>
+            <input id="jpass" class="form-control mb-3" type="password" @bind="password" @bind:event="oninput" autocomplete="off" />
+
+            @if (error != "")
+            {
+                <p style="color:#b3261e;font-weight:600">@error</p>
+            }
+
+            <button type="submit" class="btn-brand" style="width:100%" disabled="@busy">@(busy ? "Checking..." : "Log in and get token")</button>
+        </form>
+
+        <p style="margin-top:1rem"><a href="/login">Back to the normal SkillTree login</a></p>
+    </div>
+</div>
+
+@code {
+    private string email = "";
+    private string password = "";
+    private string error = "";
+    private bool busy;
+
+    private async Task LoginAsync()
+    {
+        error = "";
+        if (email.Trim() == "" || password == "")
+        {
+            error = "Please enter your email and password.";
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            HttpClient client = Http.CreateClient();
+            client.BaseAddress = new Uri(Nav.BaseUri);
+
+            HttpResponseMessage response = await client.PostAsJsonAsync("api/auth/login", new { email = email.Trim(), password });
+            if (!response.IsSuccessStatusCode)
+            {
+                ErrorReply? problem = await response.Content.ReadFromJsonAsync<ErrorReply>();
+                error = problem?.Error ?? "Login failed.";
+                return;
+            }
+
+            LoginReply? reply = await response.Content.ReadFromJsonAsync<LoginReply>();
+            if (reply == null)
+            {
+                error = "The server sent an empty answer.";
+                return;
+            }
+
+            Session.Token = reply.Token;
+            Session.Name = reply.Name;
+            Session.Role = reply.Role;
+            Session.Expires = reply.Expires.ToUniversalTime();
+
+            password = "";
+            Nav.NavigateTo("/jwt-protected");
+        }
+        catch (Exception ex)
+        {
+            error = "Could not reach the server: " + ex.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private class LoginReply
+    {
+        public string Token { get; set; } = "";
+        public DateTime Expires { get; set; }
+        public string Name { get; set; } = "";
+        public string Role { get; set; } = "";
+    }
+
+    private class ErrorReply
+    {
+        public string Error { get; set; } = "";
+    }
+}
